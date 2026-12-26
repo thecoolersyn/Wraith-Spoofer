@@ -1,0 +1,188 @@
+import AppKit
+import Foundation
+import IOKit
+import SystemConfiguration
+
+enum SystemProbe {
+    static func ioPlatformString(_ key: String) -> String? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() else {
+            return nil
+        }
+        if let string = value as? String { return string }
+        if let data = value as? Data {
+            return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .controlCharacters)
+        }
+        return nil
+    }
+
+    static func sysctlString(_ name: String) -> String? {
+        var size = 0
+        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: size)
+        guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return nil }
+        return String(cString: buffer)
+    }
+
+    static func bootUUID() -> String {
+        sysctlString("kern.uuid") ?? ""
+    }
+
+    static func primaryInterface() -> String {
+        if let store = SCDynamicStoreCreate(nil, "WraithSpoofer" as CFString, nil, nil),
+           let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],
+           let interface = value["PrimaryInterface"] as? String,
+           !interface.isEmpty {
+            return interface
+        }
+        if let output = runCommand("/sbin/route", ["-n", "get", "default"]) {
+            for line in output.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("interface:") {
+                    let name = trimmed.replacingOccurrences(of: "interface:", with: "").trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { return name }
+                }
+            }
+        }
+        return "en0"
+    }
+
+    static func macAddress(forInterface name: String) -> String? {
+        if let mac = getifaddrsMAC(name), mac != "02:00:00:00:00:00", mac != "00:00:00:00:00:00" {
+            return mac
+        }
+        return ifconfigMAC(name)
+    }
+
+    static func getifaddrsMAC(_ name: String) -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let entry = current.pointee
+            cursor = entry.ifa_next
+            guard let addr = entry.ifa_addr, let namePtr = entry.ifa_name else { continue }
+            guard String(cString: namePtr) == name else { continue }
+            guard addr.pointee.sa_family == UInt8(AF_LINK) else { continue }
+            let sdlPtr = UnsafeRawPointer(addr).assumingMemoryBound(to: sockaddr_dl.self)
+            let sdl = sdlPtr.pointee
+            guard sdl.sdl_type == 6, sdl.sdl_alen >= 6 else { continue } // 6 == IFT_ETHER
+            var data = sdl.sdl_data
+            let bytes: [UInt8] = withUnsafeBytes(of: &data) { raw in
+                let start = Int(sdl.sdl_nlen)
+                guard start + 6 <= raw.count else { return [] }
+                return Array(raw[start..<(start + 6)])
+            }
+            guard bytes.count == 6 else { continue }
+            return bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
+        }
+        return nil
+    }
+
+    static func ifconfigMAC(_ name: String) -> String? {
+        guard let output = runCommand("/sbin/ifconfig", [name]) else { return nil }
+        for line in output.split(separator: "\n") {
+            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            if parts.count >= 2, parts[0] == "ether" {
+                return String(parts[1]).lowercased()
+            }
+        }
+        return nil
+    }
+
+    static func hostName() -> String {
+        var buffer = [CChar](repeating: 0, count: 256)
+        if gethostname(&buffer, buffer.count) == 0 {
+            return String(cString: buffer)
+        }
+        return ProcessInfo.processInfo.hostName
+    }
+
+    static func productName(modelIdentifier: String) -> String {
+        if let output = runCommand("/usr/sbin/system_profiler", ["SPHardwareDataType"]) {
+            for line in output.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("Model Name:") {
+                    let name = trimmed.replacingOccurrences(of: "Model Name:", with: "").trimmingCharacters(in: .whitespaces)
+                    if !name.isEmpty { return name }
+                }
+            }
+        }
+        // Fallback for identifiers that spell out the family (Intel Macs).
+        let lower = modelIdentifier.lowercased()
+        if lower.contains("macbookpro") { return "MacBook Pro" }
+        if lower.contains("macbookair") { return "MacBook Air" }
+        if lower.contains("macbook") { return "MacBook" }
+        if lower.contains("imac") { return "iMac" }
+        if lower.contains("macmini") { return "Mac mini" }
+        if lower.contains("macstudio") { return "Mac Studio" }
+        if lower.contains("macpro") { return "Mac Pro" }
+        return "Mac"
+    }
+
+    static func readRealInfo() -> RealMachineInfo {
+        let model = sysctlString("hw.model") ?? "Mac"
+        let interface = primaryInterface()
+        return RealMachineInfo(
+            modelIdentifier: model,
+            modelName: productName(modelIdentifier: model),
+            serial: ioPlatformString("IOPlatformSerialNumber") ?? "Unavailable",
+            hardwareUUID: ioPlatformString("IOPlatformUUID") ?? "Unavailable",
+            macAddress: macAddress(forInterface: interface) ?? "Unavailable",
+            hostname: hostName(),
+            interfaceName: interface
+        )
+    }
+
+    static func robloxAppURL() -> URL? {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.roblox.RobloxPlayer") {
+            return url
+        }
+        let candidates = [
+            "/Applications/Roblox.app",
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Roblox.app").path
+        ]
+        for path in candidates {
+            if FileManager.default.isExecutableFile(atPath: path + "/Contents/MacOS/RobloxPlayer") {
+                return URL(fileURLWithPath: path)
+            }
+        }
+        return nil
+    }
+
+    static func runningRobloxApps() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { app in
+            guard !app.isTerminated else { return false }
+            if app.bundleIdentifier == "com.roblox.RobloxPlayer" { return true }
+            if let path = app.executableURL?.path {
+                return path.hasSuffix("/Roblox.app/Contents/MacOS/RobloxPlayer")
+            }
+            return false
+        }
+    }
+
+    static func runCommand(_ executable: String, _ arguments: [String], environment: [String: String]? = nil) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        if let environment = environment {
+            process.environment = environment
+        }
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        process.standardOutput = outPipe
+        process.standardError = errPipe
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(data: data, encoding: .utf8)
+    }
+}

@@ -1,0 +1,7 @@
+.DS_Store
+build/
+Platform/MacOS/Wraith Spoofer.app/
+.zig-cache/
+*.pdb
+*.xcuserstate
+*.xcuserdata/
