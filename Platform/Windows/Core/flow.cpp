@@ -223,7 +223,7 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
         return outcome;
     };
 
-    int total = 17 + (advanced ? 4 : 0) + (hasBattery ? 1 : 0) + (advanced && hasBattery ? 1 : 0) +
+    int total = 18 + (advanced ? 4 : 0) + (hasBattery ? 1 : 0) + (advanced && hasBattery ? 1 : 0) +
                 (wasActive ? 1 : 0) + (clean ? 1 : 0);
     int completed = 0;
     auto step = [&]() {
@@ -275,6 +275,7 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
     begin("Loading vulnerable driver…");
     byovd::VulnerableLoader loader;
     if (!loader.open(byovd::defaultVulnerableDriverPath(), &error)) return fail(error);
+    done("iQVW64.SYS loaded");
     {
         unsigned applied = 0, unsupported = 0, failed = 0;
         wraith_config kc = sysspoof::buildKernelConfig(apply, real, deep);

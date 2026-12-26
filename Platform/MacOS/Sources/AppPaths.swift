@@ -5,6 +5,7 @@ struct AppPaths {
 
     var stateFile: URL { root.appendingPathComponent("state.json") }
     var accountsFile: URL { root.appendingPathComponent("accounts.json") }
+    var cookieKeyFile: URL { root.appendingPathComponent("accounts.key") }
     var logFile: URL { root.appendingPathComponent("injection.log") }
     var sessionFile: URL { root.appendingPathComponent("session.json") }
     var launchErrorLog: URL { root.appendingPathComponent("launch-stderr.log") }

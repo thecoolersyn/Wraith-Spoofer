@@ -10,6 +10,9 @@ enum WraithSpooferMain {
         if CommandLine.arguments.contains("--flowtest") {
             exit(await FlowTest.run())
         }
+        if CommandLine.arguments.contains("--accountstoretest") {
+            exit(AccountStoreTest.run())
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--accounttest"), index + 1 < CommandLine.arguments.count {
             exit(await AccountTest.run(cookiePath: CommandLine.arguments[index + 1]))
         }

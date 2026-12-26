@@ -1,7 +1,15 @@
 #include "state.h"
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dpapi.h>
+
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "catalog.h"
 #include "json.h"
@@ -254,6 +262,87 @@ bool save(const State &s)
     return paths::writeFile(paths::stateFile(), root.dump(2) + "\n");
 }
 
+static std::string base64Encode(const unsigned char *data, size_t len)
+{
+    static const char kTable[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    for (size_t i = 0; i < len; i += 3) {
+        uint32_t v = (uint32_t)data[i] << 16;
+        if (i + 1 < len) v |= (uint32_t)data[i + 1] << 8;
+        if (i + 2 < len) v |= (uint32_t)data[i + 2];
+        out.push_back(kTable[(v >> 18) & 63]);
+        out.push_back(kTable[(v >> 12) & 63]);
+        out.push_back(i + 1 < len ? kTable[(v >> 6) & 63] : '=');
+        out.push_back(i + 2 < len ? kTable[v & 63] : '=');
+    }
+    return out;
+}
+
+static int base64Value(char c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static std::string base64Decode(const std::string &text)
+{
+    std::string out;
+    out.reserve((text.size() / 4) * 3);
+    uint32_t acc = 0;
+    int bits = 0;
+    for (char c : text) {
+        if (c == '=') continue;
+        int v = base64Value(c);
+        if (v < 0) return std::string();
+        acc = (acc << 6) | (uint32_t)v;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push_back((char)((acc >> bits) & 0xFF));
+        }
+    }
+    return out;
+}
+
+/* Cookies are encrypted at rest with DPAPI (current Windows user). */
+static std::string protectCookie(const std::string &cookie)
+{
+    if (cookie.empty()) return std::string();
+    DATA_BLOB in{};
+    in.pbData = (BYTE *)cookie.data();
+    in.cbData = (DWORD)cookie.size();
+    DATA_BLOB out{};
+    if (!CryptProtectData(&in, L"Wraith Spoofer account", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN,
+                          &out)) {
+        return std::string();
+    }
+    std::string encoded = base64Encode(out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return encoded;
+}
+
+static std::string unprotectCookie(const std::string &encoded)
+{
+    if (encoded.empty()) return std::string();
+    std::string raw = base64Decode(encoded);
+    if (raw.empty()) return std::string();
+    DATA_BLOB in{};
+    in.pbData = (BYTE *)raw.data();
+    in.cbData = (DWORD)raw.size();
+    DATA_BLOB out{};
+    if (!CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+        return std::string();
+    }
+    std::string cookie((const char *)out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return cookie;
+}
+
 bool loadAccounts(std::vector<RobloxAccount> *out)
 {
     if (!out) return false;
@@ -262,18 +351,28 @@ bool loadAccounts(std::vector<RobloxAccount> *out)
     if (!paths::readFile(paths::accountsFile(), &text) || text.empty()) return false;
     Json root = Json::parse(text);
     if (!root.isArray()) return false;
+    bool migrated = false;
     for (size_t i = 0; i < root.size(); i++) {
         const Json &e = root.at(i);
         RobloxAccount a;
         a.id = e.getInt("id", 0);
         a.username = e.getString("username");
         a.displayName = e.getString("displayName");
-        a.cookie = e.getString("cookie");
         a.avatarFile = e.getString("avatarFile");
         a.addedAt = e.getString("addedAt");
         a.lastLaunchedAt = e.getString("lastLaunchedAt");
+        std::string encrypted = e.getString("cookieEnc");
+        std::string plain = e.getString("cookie");
+        if (!encrypted.empty()) {
+            a.cookie = unprotectCookie(encrypted);
+            if (a.cookie.empty() && !plain.empty()) a.cookie = plain;
+        } else if (!plain.empty()) {
+            a.cookie = plain;
+            migrated = true;
+        }
         if (a.id > 0) out->push_back(a);
     }
+    if (migrated) saveAccounts(*out);
     return true;
 }
 
@@ -286,7 +385,12 @@ bool saveAccounts(const std::vector<RobloxAccount> &accounts)
         e.set("id", (long long)a.id);
         e.set("username", a.username);
         e.set("displayName", a.displayName);
-        e.set("cookie", a.cookie);
+        std::string encrypted = protectCookie(a.cookie);
+        if (!encrypted.empty()) {
+            e.set("cookieEnc", encrypted);
+        } else if (!a.cookie.empty()) {
+            e.set("cookie", a.cookie);
+        }
         e.set("avatarFile", a.avatarFile);
         e.set("addedAt", a.addedAt);
         e.set("lastLaunchedAt", a.lastLaunchedAt);

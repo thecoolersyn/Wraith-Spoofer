@@ -217,7 +217,7 @@ if (-not $SkipApp) {
         Write-Host "rc.exe not found - building without icon/manifest (the exe will not auto-elevate)" -ForegroundColor Yellow
     }
 
-    $libs = @("user32.lib", "gdi32.lib", "gdiplus.lib", "dwmapi.lib", "winhttp.lib", "bcrypt.lib",
+    $libs = @("user32.lib", "gdi32.lib", "gdiplus.lib", "dwmapi.lib", "winhttp.lib", "bcrypt.lib", "crypt32.lib",
         "advapi32.lib", "setupapi.lib", "shell32.lib", "ole32.lib", "oleaut32.lib", "wbemuuid.lib",
         "iphlpapi.lib", "ws2_32.lib")
     $coreObjs = @(Get-ChildItem (Join-Path $obj "core") -Filter *.obj | ForEach-Object { $_.FullName })

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import Foundation
 
 @MainActor
@@ -26,6 +27,7 @@ final class AppModel: ObservableObject {
 
     private let fm = FileManager.default
     private var isBusy = false
+    private var cookieKey: SymmetricKey?
     var isPreview = false
 
     private static let encoder: JSONEncoder = {
@@ -78,7 +80,10 @@ final class AppModel: ObservableObject {
             self.advancedHardwareEnabled = false
         }
 
-        self.accounts = Self.loadAccounts(from: paths.accountsFile)
+        self.accounts = []
+        self.cookieKey = AccountCrypto.loadOrCreateKey(at: paths.cookieKeyFile)
+        let loadedAccounts = Self.loadAccounts(from: paths.accountsFile, key: self.cookieKey)
+        self.accounts = loadedAccounts.accounts
         let needsStateSave: Bool
         if let state = loadedState, state.advancedHardwareEnabled != nil {
             needsStateSave = false
@@ -87,6 +92,12 @@ final class AppModel: ObservableObject {
         }
         if needsStateSave {
             saveState()
+        }
+        if loadedAccounts.needsSave {
+            saveAccounts()
+        }
+        if loadedAccounts.hadDecryptError {
+            showBanner("Some saved account cookies couldn't be decrypted. Re-import those accounts.", kind: .error)
         }
         refreshStatus()
         checkBootRevert()
@@ -111,9 +122,36 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func encryptionKey() -> SymmetricKey? {
+        if let key = cookieKey { return key }
+        let key = AccountCrypto.loadOrCreateKey(at: paths.cookieKeyFile)
+        cookieKey = key
+        return key
+    }
+
     private func saveAccounts() {
         do {
-            let data = try Self.encoder.encode(accounts)
+            guard let key = encryptionKey() else {
+                showBanner("Couldn't create the account encryption key.", kind: .error)
+                return
+            }
+            var stored: [StoredRobloxAccount] = []
+            for account in accounts {
+                guard let encrypted = AccountCrypto.encrypt(account.cookie, key: key) else {
+                    throw AccountCryptoError.encryptFailed
+                }
+                stored.append(StoredRobloxAccount(
+                    id: account.id,
+                    username: account.username,
+                    displayName: account.displayName,
+                    cookieEnc: encrypted,
+                    cookie: nil,
+                    avatarFile: account.avatarFile,
+                    addedAt: account.addedAt,
+                    lastJoinedAt: account.lastJoinedAt
+                ))
+            }
+            let data = try Self.encoder.encode(stored)
             try data.write(to: paths.accountsFile, options: .atomic)
             try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: paths.accountsFile.path)
         } catch {
@@ -121,12 +159,38 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private static func loadAccounts(from url: URL) -> [RobloxAccount] {
+    private static func loadAccounts(from url: URL, key: SymmetricKey?) -> (accounts: [RobloxAccount], needsSave: Bool, hadDecryptError: Bool) {
         guard let data = try? Data(contentsOf: url),
-              let decoded = try? decoder.decode([RobloxAccount].self, from: data) else {
-            return []
+              let stored = try? decoder.decode([StoredRobloxAccount].self, from: data) else {
+            return ([], false, false)
         }
-        return decoded
+        var accounts: [RobloxAccount] = []
+        var needsSave = false
+        var hadDecryptError = false
+        for entry in stored {
+            var cookie = ""
+            if let encrypted = entry.cookieEnc {
+                if let key = key, let plain = AccountCrypto.decrypt(encrypted, key: key) {
+                    cookie = plain
+                } else {
+                    hadDecryptError = true
+                }
+            }
+            if let legacyCookie = entry.cookie {
+                needsSave = true
+                if cookie.isEmpty { cookie = legacyCookie }
+            }
+            accounts.append(RobloxAccount(
+                id: entry.id,
+                username: entry.username,
+                displayName: entry.displayName,
+                cookie: cookie,
+                avatarFile: entry.avatarFile,
+                addedAt: entry.addedAt,
+                lastJoinedAt: entry.lastJoinedAt
+            ))
+        }
+        return (accounts, needsSave, hadDecryptError)
     }
 
     func setCleanTraces(_ value: Bool) {
@@ -845,6 +909,10 @@ final class AppModel: ObservableObject {
     func joinWithAccount(_ account: RobloxAccount) async {
         guard !isLaunching, !isBusy, joiningAccountID == nil else { return }
         banner = nil
+        guard !account.cookie.isEmpty else {
+            showBanner("This account has no saved cookie. Re-import it and try again.", kind: .error)
+            return
+        }
         isLaunching = true
         joiningAccountID = account.id
         defer {

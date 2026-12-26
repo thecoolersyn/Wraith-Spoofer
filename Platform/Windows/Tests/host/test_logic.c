@@ -702,6 +702,37 @@ static void test_module_list(void)
           "unterminated name safe");
 }
 
+/* ------------------------------------------------------------------ */
+/* Cookie normalization                                                */
+/* ------------------------------------------------------------------ */
+
+static void test_cookie_normalize(void)
+{
+    char out[256];
+    char input[512];
+    const char *value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+    printf("cookie normalize\n");
+    CHECK(wraith_normalize_cookie(value, out, sizeof(out)) && strcmp(out, value) == 0, "raw cookie accepted");
+    snprintf(input, sizeof(input), ".ROBLOSECURITY=%s; path=/", value);
+    CHECK(wraith_normalize_cookie(input, out, sizeof(out)) && strcmp(out, value) == 0, "cookie header stripped");
+    snprintf(input, sizeof(input), "Cookie: .ROBLOSECURITY=%s; other=1", value);
+    CHECK(wraith_normalize_cookie(input, out, sizeof(out)) && strcmp(out, value) == 0,
+          "Cookie: prefix and attributes dropped");
+    snprintf(input, sizeof(input), "  \"%s\"  ", value);
+    CHECK(wraith_normalize_cookie(input, out, sizeof(out)) && strcmp(out, value) == 0, "quoted cookie trimmed");
+    snprintf(input, sizeof(input), "cookie: %s\r\n", value);
+    CHECK(wraith_normalize_cookie(input, out, sizeof(out)) && strcmp(out, value) == 0,
+          "case-insensitive prefix and CRLF");
+    CHECK(!wraith_normalize_cookie("short", out, sizeof(out)), "too short rejected");
+    CHECK(!wraith_normalize_cookie("", out, sizeof(out)), "empty rejected");
+    CHECK(!wraith_normalize_cookie(value, out, 10), "small output buffer rejected");
+    snprintf(input, sizeof(input), "%s space", value);
+    CHECK(!wraith_normalize_cookie(input, out, sizeof(out)), "embedded space rejected");
+    snprintf(input, sizeof(input), "Cookie: .ROBLOSECURITY=%s; path=/; secure", value);
+    CHECK(wraith_normalize_cookie(input, out, sizeof(out)) && strcmp(out, value) == 0, "trailing attributes ignored");
+}
+
 int main(void)
 {
     printf("Wraith portable logic tests\n");
@@ -709,6 +740,7 @@ int main(void)
     test_smbios();
     test_storage();
     test_module_list();
+    test_cookie_normalize();
     printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

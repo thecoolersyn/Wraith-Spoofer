@@ -1168,7 +1168,8 @@ uint64_t wraith_find_module_base(const uint8_t *buffer, size_t size, const char 
             break;
         }
         seen_zero = 1;
-    }    if (!found && seen_zero && zero_base) {
+    }
+    if (!found && seen_zero && zero_base) {
         *zero_base = 1;
     }
     return found;
@@ -1177,6 +1178,101 @@ uint64_t wraith_find_module_base(const uint8_t *buffer, size_t size, const char 
 /* ------------------------------------------------------------------ */
 /* Misc                                                                */
 /* ------------------------------------------------------------------ */
+
+static int wr_find_ci(const char *haystack, size_t start, size_t end, const char *needle)
+{
+    size_t n = wr_len(needle);
+    size_t i, j;
+    if (n == 0 || start >= end || start + n > end) {
+        return 0;
+    }
+    for (i = start; i + n <= end; i++) {
+        int match = 1;
+        for (j = 0; j < n; j++) {
+            if (wr_ascii_lower(haystack[i + j]) != wr_ascii_lower(needle[j])) {
+                match = 0;
+                break;
+            }
+        }
+        if (match) {
+            return (int)i + 1;
+        }
+    }
+    return 0;
+}
+
+int wraith_normalize_cookie(const char *raw, char *out, size_t cap)
+{
+    size_t b = 0, e, len, i;
+    int found;
+
+    if (!raw || !out || cap == 0) {
+        return 0;
+    }
+    out[0] = 0;
+    e = wr_len(raw);
+    while (b < e && wr_is_space(raw[b])) {
+        b++;
+    }
+    while (e > b && wr_is_space(raw[e - 1])) {
+        e--;
+    }
+    if (b >= e) {
+        return 0;
+    }
+    if (e - b >= 7 && wr_find_ci(raw, b, b + 7, "cookie:") == 1) {
+        b += 7;
+        while (b < e && wr_is_space(raw[b])) {
+            b++;
+        }
+    }
+    found = wr_find_ci(raw, b, e, ".ROBLOSECURITY=");
+    if (found) {
+        b = (size_t)(found - 1) + 15;
+    } else {
+        found = wr_find_ci(raw, b, e, "ROBLOSECURITY=");
+        if (found) {
+            b = (size_t)(found - 1) + 14;
+        }
+    }
+    for (i = b; i < e; i++) {
+        if (raw[i] == ';' || raw[i] == '\r' || raw[i] == '\n') {
+            e = i;
+            break;
+        }
+    }
+    while (b < e && wr_is_space(raw[b])) {
+        b++;
+    }
+    while (e > b && wr_is_space(raw[e - 1])) {
+        e--;
+    }
+    while (b < e && (raw[b] == '"' || raw[b] == '\'')) {
+        b++;
+    }
+    while (e > b && (raw[e - 1] == '"' || raw[e - 1] == '\'')) {
+        e--;
+    }
+    while (b < e && wr_is_space(raw[b])) {
+        b++;
+    }
+    while (e > b && wr_is_space(raw[e - 1])) {
+        e--;
+    }
+    len = e - b;
+    if (len < 20 || len + 1 > cap) {
+        return 0;
+    }
+    for (i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)raw[b + i];
+        if (c < 0x21 || c > 0x7E) {
+            return 0;
+        }
+        out[i] = raw[b + i];
+    }
+    out[len] = 0;
+    return 1;
+}
 
 uint32_t wraith_crc32(const uint8_t *data, size_t len)
 {

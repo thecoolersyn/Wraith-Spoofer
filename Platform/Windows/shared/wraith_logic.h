@@ -135,6 +135,11 @@ uint32_t wraith_crc32(const uint8_t *data, size_t len);
 size_t   wraith_strnlen(const char *s, size_t max);
 void     wraith_trim_copy(char *dst, size_t cap, const char *src);
 
+/* Normalizes a .ROBLOSECURITY cookie: accepts the raw value, ".ROBLOSECURITY=...",
+   a "Cookie:" header or a quoted value, and drops attributes after ';'. Returns 1
+   and writes a NUL-terminated value to out when valid. */
+int wraith_normalize_cookie(const char *raw, char *out, size_t cap);
+
 #ifdef __cplusplus
 }
 #endif

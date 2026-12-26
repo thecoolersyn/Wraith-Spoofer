@@ -58,7 +58,7 @@ zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Wall -Wextra -Wno-unused-para
 core_objs="$out/obj-core/json.o $out/obj-core/paths.o $out/obj-core/catalog.o $out/obj-core/machine_info.o"
 core_objs="$core_objs $out/obj-core/system_spoof.o $out/obj-core/real_phases.o $out/obj-core/roblox.o"
 core_objs="$core_objs $out/obj-core/accounts.o $out/obj-core/state.o $out/obj-core/flow.o $out/obj-core/byovd.o $out/obj-core/wraith_logic.o"
-libs="-lwinhttp -lbcrypt -ladvapi32 -lsetupapi -lshell32 -lole32 -loleaut32 -lwbemuuid -luser32 -lgdi32 -liphlpapi -lws2_32"
+libs="-lwinhttp -lbcrypt -lcrypt32 -ladvapi32 -lsetupapi -lshell32 -lole32 -loleaut32 -lwbemuuid -luser32 -lgdi32 -liphlpapi -lws2_32"
 
 # Icon, version info and the requireAdministrator manifest from App/app.rc.
 res_args=""

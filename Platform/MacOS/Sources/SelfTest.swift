@@ -200,6 +200,32 @@ enum SelfTest {
             print("FAIL: DataStore threw: \(error)")
         }
 
+        // Saved account cookie encryption (AES-GCM, key file 0600).
+        do {
+            let keyURL = tempRoot.appendingPathComponent("support/accounts.key")
+            let key = AccountCrypto.loadOrCreateKey(at: keyURL)
+            check(key != nil, "Account encryption key created")
+            if let key = key {
+                let sample = String(repeating: "ROBLOX-COOKIE-0123456789-", count: 8)
+                let encrypted = AccountCrypto.encrypt(sample, key: key)
+                check(encrypted != nil && !(encrypted ?? "").contains("ROBLOX-COOKIE-0123456789"), "Cookie ciphertext hides plaintext")
+                check(AccountCrypto.decrypt(encrypted ?? "", key: key) == sample, "Cookie decrypts to the original")
+                let otherKey = AccountCrypto.loadOrCreateKey(at: tempRoot.appendingPathComponent("support/other.key"))
+                if let otherKey = otherKey {
+                    check(AccountCrypto.decrypt(encrypted ?? "", key: otherKey) != sample, "Wrong key fails to decrypt")
+                }
+                check(AccountCrypto.decrypt("v2:AAAA", key: key) == nil, "Unknown cookie format rejected")
+                if let second = AccountCrypto.loadOrCreateKey(at: keyURL) {
+                    let again = AccountCrypto.encrypt(sample, key: second)
+                    check(AccountCrypto.decrypt(again ?? "", key: key) == sample, "Key file is reused across loads")
+                }
+            }
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: keyURL.path),
+               let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue {
+                check(perms == 0o600, "Account key file is 0600")
+            }
+        }
+
         // Session log parsing, including hardware and cookie hits.
         let logURL = tempRoot.appendingPathComponent("injection.log")
         let logText = """

@@ -156,6 +156,20 @@ struct RobloxAccount: Codable, Identifiable, Equatable {
     }
 }
 
+/// Persisted account row: the session cookie is stored only as AES-GCM
+/// ciphertext (`cookieEnc`). `cookie` is read for legacy plaintext files and
+/// dropped on the next save.
+struct StoredRobloxAccount: Codable {
+    var id: Int64
+    var username: String
+    var displayName: String
+    var cookieEnc: String?
+    var cookie: String?
+    var avatarFile: String?
+    var addedAt: Date
+    var lastJoinedAt: Date?
+}
+
 struct ActiveSession: Codable, Equatable {
     var pid: Int32
     var started: String

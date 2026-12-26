@@ -8,35 +8,20 @@
 
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
+#include "../shared/wraith_logic.h"
 #include "json.h"
 #include "paths.h"
 
 namespace wraith {
 namespace accounts {
 
-static std::string trim(const std::string &s)
-{
-    size_t b = 0, e = s.size();
-    while (b < e && (s[b] == ' ' || s[b] == '\t' || s[b] == '\r' || s[b] == '\n')) b++;
-    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n')) e--;
-    return s.substr(b, e - b);
-}
-
 std::string normalizeCookie(const std::string &raw)
 {
-    std::string s = trim(raw);
-    const std::string prefix = ".ROBLOSECURITY=";
-    if (s.size() > 7 && (s.rfind("Cookie:", 0) == 0 || s.rfind("cookie:", 0) == 0)) {
-        s = trim(s.substr(7));
-    }
-    size_t pos = s.find(prefix);
-    if (pos != std::string::npos) {
-        s = s.substr(pos + prefix.size());
-    }
-    while (!s.empty() && (s.back() == ';' || s.back() == '"')) s.pop_back();
-    if (s.size() >= 2 && s.front() == '"' && s.back() == '"') s = s.substr(1, s.size() - 2);
-    return s;
+    std::vector<char> out(raw.size() + 2);
+    if (!wraith_normalize_cookie(raw.c_str(), out.data(), out.size())) return std::string();
+    return std::string(out.data());
 }
 
 static bool httpRequest(const std::wstring &host, const std::wstring &path, bool secure,

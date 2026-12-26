@@ -262,7 +262,10 @@ void AppModel::handleWorkerResult(WorkerResult &r)
             bool updated = false;
             for (RobloxAccount &a : accounts) {
                 if (a.id == r.account.id) {
-                    a = r.account;
+                    RobloxAccount merged = r.account;
+                    if (!a.addedAt.empty()) merged.addedAt = a.addedAt;
+                    merged.lastLaunchedAt = a.lastLaunchedAt;
+                    a = merged;
                     updated = true;
                 }
             }
@@ -422,7 +425,7 @@ void AppModel::startImportAccount(const std::string &cookieRaw)
         std::string error;
         accounts::Profile profile;
         if (cookie.empty()) {
-            res.error = L"The cookie is empty.";
+            res.error = L"That doesn't look like a valid .ROBLOSECURITY cookie.";
         } else if (!accounts::fetchProfile(cookie, &profile, &error)) {
             res.error = toW(error);
         } else {
