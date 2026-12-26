@@ -1041,6 +1041,140 @@ int wraith_storage_patch_identify(uint8_t *identify, size_t length, const wraith
 }
 
 /* ------------------------------------------------------------------ */
+/* Kernel module list (SystemModuleInformation, x64)                   */
+/* ------------------------------------------------------------------ */
+
+static int wr_ascii_lower(char c)
+{
+    if (c >= 'A' && c <= 'Z') {
+        return c - 'A' + 'a';
+    }
+    return (int)(unsigned char)c;
+}
+
+static int wr_ieq_len(const char *a, size_t a_len, const char *b)
+{
+    size_t b_len = wr_len(b);
+    size_t i;
+    if (a_len != b_len) {
+        return 0;
+    }
+    for (i = 0; i < a_len; i++) {
+        if (wr_ascii_lower(a[i]) != wr_ascii_lower(b[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int wr_has_prefix_ci(const char *s, size_t len, const char *prefix)
+{
+    size_t pl = wr_len(prefix);
+    size_t i;
+    if (len < pl) {
+        return 0;
+    }
+    for (i = 0; i < pl; i++) {
+        if (wr_ascii_lower(s[i]) != wr_ascii_lower(prefix[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int wr_has_suffix_ci(const char *s, size_t len, const char *suffix)
+{
+    size_t sl = wr_len(suffix);
+    size_t i;
+    if (len < sl) {
+        return 0;
+    }
+    for (i = 0; i < sl; i++) {
+        if (wr_ascii_lower(s[len - sl + i]) != wr_ascii_lower(suffix[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int wraith_module_name_matches(const char *path, size_t path_len, const char *wanted)
+{
+    size_t len, start, i, base_len;
+    const char *base;
+    if (!path || !wanted || wanted[0] == 0) {
+        return 0;
+    }
+    len = wraith_strnlen(path, path_len);
+    if (len == 0) {
+        return 0;
+    }
+    start = 0;
+    for (i = 0; i < len; i++) {
+        if (path[i] == '\\' || path[i] == '/') {
+            start = i + 1;
+        }
+    }
+    base = path + start;
+    base_len = len - start;
+    if (wr_ieq_len(base, base_len, wanted)) {
+        return 1;
+    }
+    if (wr_ieq_len(wanted, wr_len(wanted), "ntoskrnl.exe") && wr_has_suffix_ci(base, base_len, ".exe")) {
+        if (wr_has_prefix_ci(base, base_len, "ntoskrnl") ||
+            wr_has_prefix_ci(base, base_len, "ntkrnl") ||
+            wr_has_prefix_ci(base, base_len, "ntkrpa")) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+uint64_t wraith_find_module_base(const uint8_t *buffer, size_t size, const char *wanted, int *zero_base)
+{
+    uint32_t count, i;
+    uint64_t capacity, found = 0;
+    int seen_zero = 0;
+
+    if (zero_base) {
+        *zero_base = 0;
+    }
+    if (!buffer || !wanted || wanted[0] == 0 || size < 8 + WRAITH_MODULE_ENTRY_SIZE) {
+        return 0;
+    }
+    count = (uint32_t)buffer[0] | ((uint32_t)buffer[1] << 8) |
+            ((uint32_t)buffer[2] << 16) | ((uint32_t)buffer[3] << 24);
+    capacity = (size - 8) / WRAITH_MODULE_ENTRY_SIZE;
+    if ((uint64_t)count > capacity) {
+        count = (uint32_t)capacity;
+    }
+    for (i = 0; i < count; i++) {
+        const uint8_t *entry = buffer + 8 + (size_t)i * WRAITH_MODULE_ENTRY_SIZE;
+        const char *full = (const char *)(entry + 0x28);
+        uint16_t name_off = (uint16_t)((uint16_t)entry[0x26] | ((uint16_t)entry[0x27] << 8));
+        uint64_t image_base = 0;
+        int k, match;
+        for (k = 7; k >= 0; k--) {
+            image_base = (image_base << 8) | (uint64_t)entry[0x10 + k];
+        }
+        match = wraith_module_name_matches(full, 0x100, wanted);
+        if (!match && name_off < 0x100) {
+            match = wraith_module_name_matches(full + name_off, (size_t)(0x100 - name_off), wanted);
+        }
+        if (!match) {
+            continue;
+        }
+        if (image_base != 0) {
+            found = image_base;
+            break;
+        }
+        seen_zero = 1;
+    }    if (!found && seen_zero && zero_base) {
+        *zero_base = 1;
+    }
+    return found;
+}
+
+/* ------------------------------------------------------------------ */
 /* Misc                                                                */
 /* ------------------------------------------------------------------ */
 

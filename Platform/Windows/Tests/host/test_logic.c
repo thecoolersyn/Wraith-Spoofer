@@ -627,12 +627,88 @@ static void test_storage(void)
     }
 }
 
+/* ------------------------------------------------------------------ */
+/* Kernel module list (SystemModuleInformation)                        */
+/* ------------------------------------------------------------------ */
+
+static void put_module(uint8_t *buf, uint32_t index, uint64_t base, const char *path, uint16_t name_off)
+{
+    uint8_t *e = buf + 8 + (size_t)index * WRAITH_MODULE_ENTRY_SIZE;
+    size_t len = strlen(path);
+    int i;
+    for (i = 0; i < 8; i++) {
+        e[0x10 + i] = (uint8_t)((base >> (8 * i)) & 0xFF);
+    }
+    e[0x26] = (uint8_t)(name_off & 0xFF);
+    e[0x27] = (uint8_t)((name_off >> 8) & 0xFF);
+    if (len > 255) {
+        len = 255;
+    }
+    memcpy(e + 0x28, path, len);
+    e[0x28 + len] = 0;
+}
+
+static void test_module_list(void)
+{
+    uint8_t buf[8 + 3 * 0x128];
+    const char *kernel_path = "\\SystemRoot\\system32\\ntoskrnl.exe";
+    uint64_t base;
+    int zero;
+
+    printf("module list\n");
+    memset(buf, 0, sizeof(buf));
+    put32(buf, 3);
+    put_module(buf, 0, 0xfffff80100010000ull, "\\SystemRoot\\system32\\hal.dll", 21);
+    put_module(buf, 1, 0xfffff80212340000ull, kernel_path, 21);
+    put_module(buf, 2, 0xfffff8000000a000ull, "\\SystemRoot\\system32\\drivers\\ndis.sys", 29);
+
+    base = wraith_find_module_base(buf, sizeof(buf), "ntoskrnl.exe", &zero);
+    CHECK(base == 0xfffff80212340000ull && zero == 0, "finds ntoskrnl in the module list");
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "ndis.sys", &zero) == 0xfffff8000000a000ull,
+          "finds a driver by base name");
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "hal.dll", &zero) == 0xfffff80100010000ull, "finds hal");
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "missing.sys", &zero) == 0 && zero == 0, "absent module");
+
+    CHECK(wraith_module_name_matches(kernel_path, strlen(kernel_path), "ntoskrnl.exe"), "path basename match");
+    CHECK(wraith_module_name_matches("\\SystemRoot\\system32\\NTOSKRNL.EXE", 34, "ntoskrnl.exe"),
+          "case-insensitive match");
+    CHECK(wraith_module_name_matches("\\SystemRoot\\system32\\ntkrnlmp.exe", 34, "ntoskrnl.exe"), "ntkrnlmp alias");
+    CHECK(wraith_module_name_matches("\\SystemRoot\\system32\\ntkrpamp.exe", 34, "ntoskrnl.exe"), "ntkrpamp alias");
+    CHECK(wraith_module_name_matches("C:/Windows/System32/ntoskrnl.exe", 34, "ntoskrnl.exe"), "forward slash path");
+    CHECK(!wraith_module_name_matches("\\SystemRoot\\system32\\ndis.sys", 29, "ntoskrnl.exe"), "non-kernel module");
+    CHECK(!wraith_module_name_matches("\\SystemRoot\\system32\\ntoskrnl.exe.old", 38, "ntoskrnl.exe"),
+          "suffix is not ntoskrnl");
+    CHECK(!wraith_module_name_matches("", 0, "ntoskrnl.exe") && !wraith_module_name_matches(kernel_path, 33, ""),
+          "empty inputs");
+
+    put_module(buf, 1, 0xfffff80212340000ull, "\\SystemRoot\\system32\\ntkrnlmp.exe", 21);
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "ntoskrnl.exe", &zero) == 0xfffff80212340000ull,
+          "alias entry matched");
+
+    put_module(buf, 1, 0, kernel_path, 21);
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "ntoskrnl.exe", &zero) == 0 && zero == 1,
+          "zero ImageBase flagged");
+
+    put_module(buf, 1, 0xfffff80212340000ull, kernel_path, 21);
+    put32(buf, 0xFFFFFFFFu);
+    CHECK(wraith_find_module_base(buf, sizeof(buf), "hal.dll", &zero) == 0xfffff80100010000ull,
+          "large count clamped");
+    CHECK(wraith_find_module_base(buf, 8 + WRAITH_MODULE_ENTRY_SIZE, "ndis.sys", &zero) == 0,
+          "truncated buffer stays in bounds");
+    CHECK(wraith_find_module_base(buf, 7, "ntoskrnl.exe", &zero) == 0, "short buffer rejected");
+
+    memset(buf + 8 + 0x28, 'a', 0x100);
+    CHECK(wraith_find_module_base(buf, 8 + WRAITH_MODULE_ENTRY_SIZE, "ntoskrnl.exe", &zero) == 0,
+          "unterminated name safe");
+}
+
 int main(void)
 {
     printf("Wraith portable logic tests\n");
     test_generators();
     test_smbios();
     test_storage();
+    test_module_list();
     printf("\n%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -111,6 +111,24 @@ int wraith_storage_patch_identify(uint8_t *identify, size_t length, const wraith
 void wraith_ata_write_string(uint8_t *field, size_t field_len, const char *value);
 
 /* ------------------------------------------------------------------ */
+/* Kernel module list (SystemModuleInformation, x64)                   */
+/* ------------------------------------------------------------------ */
+#define WRAITH_MODULE_ENTRY_SIZE 0x128u
+
+/* 1 when a module path names `wanted` (case-insensitive basename compare).
+   ntoskrnl.exe also matches the ntkrnlmp.exe / ntkrnlpa.exe / ntkrpamp.exe
+   kernel image aliases. The path does not need to be NUL terminated. */
+int wraith_module_name_matches(const char *path, size_t path_len, const char *wanted);
+
+/* Finds `wanted` in an RTL_PROCESS_MODULES buffer (SystemModuleInformation,
+   x64 entry layout). Returns 0 when the module is absent or every matching
+   entry carries a zero ImageBase (Windows 11 24H2+ hides kernel addresses
+   unless SeDebugPrivilege is enabled); *zero_base is set to 1 in the latter
+   case. `size` is the byte length of the buffer; out-of-range counts and
+   entries are clamped. */
+uint64_t wraith_find_module_base(const uint8_t *buffer, size_t size, const char *wanted, int *zero_base);
+
+/* ------------------------------------------------------------------ */
 /* Small helpers                                                       */
 /* ------------------------------------------------------------------ */
 uint32_t wraith_crc32(const uint8_t *data, size_t len);

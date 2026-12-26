@@ -3,7 +3,8 @@
 #   1. portable logic unit tests (clang + ASan + UBSan)
 #   2. static safety audit of the kernel driver sources
 #   3. driver sources compiled to x64 COFF objects (DDK headers, -Wall -Wextra)
-#   4. WraithSpoofer.exe (GUI) and wraithctl.exe (CLI) linked as Windows x64 PEs
+#   4. WraithSpoofer.exe (GUI, with App/app.rc icon + manifest) and wraithctl.exe
+#      linked as Windows x64 PEs
 #
 # Windows with build.ps1 (WDK + MSVC). This script proves the same sources build
 # cleanly and links from a Mac.
@@ -59,12 +60,23 @@ core_objs="$core_objs $out/obj-core/system_spoof.o $out/obj-core/real_phases.o $
 core_objs="$core_objs $out/obj-core/accounts.o $out/obj-core/state.o $out/obj-core/flow.o $out/obj-core/byovd.o $out/obj-core/wraith_logic.o"
 libs="-lwinhttp -lbcrypt -ladvapi32 -lsetupapi -lshell32 -lole32 -loleaut32 -lwbemuuid -luser32 -lgdi32 -liphlpapi -lws2_32"
 
+# Icon, version info and the requireAdministrator manifest from App/app.rc.
+res_args=""
+if zig rc --help >/dev/null 2>&1; then
+    sed 's#\\\\#/#g; s#"\.\./Resources/#"../../Resources/#' App/app.rc > "$out/app.rc"
+    if zig rc /nologo /i App /fo "$out/app.res" "$out/app.rc" >/dev/null 2>&1; then
+        res_args="$out/app.res"
+    else
+        echo "zig rc could not compile App/app.rc; building without manifest"
+    fi
+fi
+
 # shellcheck disable=SC2086
 zig c++ -target x86_64-windows-gnu -O1 -o "$out/wraithctl.exe" "$out/obj-core/ctl_main.o" $core_objs $libs
 # shellcheck disable=SC2086
 zig c++ -target x86_64-windows-gnu -O1 -o "$out/WraithSpoofer.exe" \
     "$out/obj-app/ui.o" "$out/obj-app/app.o" "$out/obj-app/main.o" "$out/obj-app/canvas.o" $core_objs \
-    -Wl,--subsystem,windows -lgdiplus -ldwmapi $libs
+    $res_args -Wl,--subsystem,windows -lgdiplus -ldwmapi $libs
 
 mkdir -p "$out/drivers"
 cp Resources/drivers/iQVW64.SYS "$out/drivers/"
