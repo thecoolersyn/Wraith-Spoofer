@@ -47,6 +47,7 @@ enum Control {
     C_CUST_SAVE,
     C_CUST_CANCEL,
     C_CUST_RANDOMIZE,
+    C_CUST_ADV_TOGGLE = 60,
     C_CUST_FIELD_BASE = 1000,
     C_CUST_REROLL_BASE = 1100,
     C_CUST_PRESET_BASE = 1200,
@@ -81,6 +82,7 @@ struct UiState {
     int caret = 0;
     float scrollCustomize = 0;
     float customizeContentHeight = 0;
+    float customizeViewHeight = 0;
     std::wstring cookieBuffer;
     bool cookieFocus = false;
 };
@@ -301,14 +303,15 @@ struct ValueRowDef {
 void drawValueRow(Canvas &c, Rect r, const ValueRowDef &row)
 {
     c.pushClip(Rect{r.x, r.y, r.w, r.h});
-    c.circle(r.x + 10.5f, r.y + 14, 10.5f, whiteA(0x12));
-    c.glyph(Rect{r.x + 4.5f, r.y + 8, 12, 12}, row.glyph, color::brand2, 1.3f);
+    float top = r.y + (r.h - 27.0f) * 0.5f;
+    c.circle(r.x + 10.5f, top + 12, 10.5f, whiteA(0x12));
+    c.glyph(Rect{r.x + 4.5f, top + 6, 12, 12}, row.glyph, color::brand2, 1.3f);
     std::wstring label = row.label;
     for (wchar_t &ch : label) {
         if (ch >= L'a' && ch <= L'z') ch = (wchar_t)(ch - 32);
     }
-    c.text(Rect{r.x + 28, r.y + 2, r.w - 30, 11}, label, 8.0f, 700, 0xFF9C9CB0u, 0, false, 0.55f);
-    c.text(Rect{r.x + 28, r.y + 13, r.w - 30, 14}, row.value, 10.5f, 600, 0xF0FFFFFFu, 0, true);
+    c.text(Rect{r.x + 28, top, r.w - 30, 11}, label, 8.0f, 700, 0xFF9C9CB0u, 0, false, 0.55f);
+    c.text(Rect{r.x + 28, top + 11, r.w - 30, 14}, row.value, 10.5f, 600, 0xF0FFFFFFu, 0, true);
     c.popClip();
 }
 
@@ -331,11 +334,18 @@ void drawSpoofTab(Canvas &c, AppModel &m)
     /* values card */
     Rect card{221, 76, 635, 332};
     panel(c, card, 16);
+    bool advanced = m.state.advancedHardwareEnabled;
+    bool hasBattery = m.realInfo.hasBattery;
     c.text(Rect{card.x + 13, card.y + 11, 300, 16}, L"Spoofable values", 13, 600, 0xFFFFFFFFu);
-    c.text(Rect{card.x + 13, card.y + 28, 420, 13},
-           active ? L"Values Windows and Roblox see while this spoof is active"
-                  : L"Randomized Windows identity — applied when you Start Spoof",
-           10, 500, 0xFF9C9CB0u);
+    std::wstring cardSubtitle;
+    if (active) {
+        cardSubtitle = advanced ? L"Values Windows and Roblox see while this spoof is active"
+                                : L"Basic spoof active — MAC, GUID and serial numbers";
+    } else {
+        cardSubtitle = advanced ? L"Randomized Windows identity — applied when you Start Spoof"
+                                : L"Default spoof — MAC, GUID, hostname, model and serial numbers";
+    }
+    c.text(Rect{card.x + 13, card.y + 28, 420, 13}, cardSubtitle, 10, 500, 0xFF9C9CB0u);
     if (active) {
         pill(c, Rect{card.right() - 100, card.y + 10, 88, 22}, L"Spoofed", G_Shield, color::success);
     } else {
@@ -343,27 +353,42 @@ void drawSpoofTab(Canvas &c, AppModel &m)
     }
     c.fillRect(Rect{card.x + 12, card.y + 46, card.w - 24, 1}, whiteA(0x16));
 
-    ValueRowDef rows[13];
-    rows[0] = {G_Wifi, L"MAC Address · " + toW(m.realInfo.primaryAdapter.empty() ? std::string("Ethernet") : m.realInfo.primaryAdapter),
-               toW(id.macAddress)};
-    rows[1] = {G_Hash, L"Machine GUID", toW(id.machineGuid)};
-    rows[2] = {G_Barcode, L"Serial Number", toW(id.serialNumber)};
-    rows[3] = {G_Desktop, L"Hostname", toW(id.hostname)};
-    rows[4] = {G_Laptop, L"System Model", toW(id.systemModel)};
-    rows[5] = {G_Cpu, L"CPU Model", toW(catalog::brandString(id.cpu.company, id.cpu.model))};
-    rows[6] = {G_Display, L"GPU Model", toW(catalog::brandString(id.gpu.company, id.gpu.model))};
-    rows[7] = {G_Ram, L"RAM Serial Number", toW(id.ram.serial)};
-    rows[8] = {G_Building, L"RAM Company", toW(id.ram.company + " · " + id.ram.model)};
-    rows[9] = {G_Disk, L"SSD Serial Number", toW(id.ssd.serial)};
-    rows[10] = {G_Building, L"SSD Company", toW(id.ssd.company + " · " + id.ssd.model)};
-    rows[11] = {G_Chip, L"Board Serial Number", toW(id.boardSerial)};
-    rows[12] = {G_Chip, L"BIOS Version", toW(id.biosVersion + " · " + id.biosDate)};
+    std::vector<ValueRowDef> rows;
+    rows.push_back({G_Wifi, L"MAC Address · " + toW(m.realInfo.primaryAdapter.empty() ? std::string("Ethernet") : m.realInfo.primaryAdapter),
+                    toW(id.macAddress)});
+    rows.push_back({G_Hash, L"Machine GUID", toW(id.machineGuid)});
+    rows.push_back({G_Barcode, L"Serial Number", toW(id.serialNumber)});
+    rows.push_back({G_Desktop, L"Hostname", toW(id.hostname)});
+    rows.push_back({G_Laptop, L"System Model", toW(id.systemModel)});
+    if (advanced) {
+        rows.push_back({G_Cpu, L"CPU Model", toW(catalog::brandString(id.cpu.company, id.cpu.model))});
+        rows.push_back({G_Display, L"GPU Model", toW(catalog::brandString(id.gpu.company, id.gpu.model))});
+        rows.push_back({G_Ram, L"RAM Serial Number", toW(id.ram.serial)});
+        rows.push_back({G_Building, L"RAM Company", toW(id.ram.company + " · " + id.ram.model)});
+        rows.push_back({G_Disk, L"SSD Serial Number", toW(id.ssd.serial)});
+        rows.push_back({G_Building, L"SSD Company", toW(id.ssd.company + " · " + id.ssd.model)});
+        if (hasBattery) {
+            rows.push_back({G_Battery, L"Battery Serial Number", toW(id.battery.serial)});
+            rows.push_back({G_Building, L"Battery Company", toW(id.battery.company + " · " + id.battery.model)});
+        }
+    } else {
+        rows.push_back({G_Cpu, L"CPU Serial Number", toW(id.cpu.serial)});
+        rows.push_back({G_Display, L"GPU Serial Number", toW(id.gpu.serial)});
+        rows.push_back({G_Ram, L"RAM Serial Number", toW(id.ram.serial)});
+        rows.push_back({G_Disk, L"SSD Serial Number", toW(id.ssd.serial)});
+        if (hasBattery) rows.push_back({G_Battery, L"Battery Serial Number", toW(id.battery.serial)});
+    }
+    rows.push_back({G_Chip, L"Board Serial Number", toW(id.boardSerial)});
+    rows.push_back({G_Chip, L"BIOS Version", toW(id.biosVersion + " · " + id.biosDate)});
 
     const float colW = (card.w - 24 - 8) / 2.0f;
-    for (int i = 0; i < 13; i++) {
-        int col = i % 2;
-        int row = i / 2;
-        Rect r{card.x + 12 + col * (colW + 8), card.y + 52 + row * 33.0f, colW, 31};
+    int gridRows = ((int)rows.size() + 1) / 2;
+    float rowStep = gridRows > 7 ? 28.0f : 33.0f;
+    float rowH = rowStep - 2.0f;
+    for (size_t i = 0; i < rows.size(); i++) {
+        int col = (int)i % 2;
+        int row = (int)i / 2;
+        Rect r{card.x + 12 + col * (colW + 8), card.y + 52 + row * rowStep, colW, rowH};
         drawValueRow(c, r, rows[i]);
     }
 
@@ -375,8 +400,8 @@ void drawSpoofTab(Canvas &c, AppModel &m)
         c.strokeRound(r, 9, whiteA(0x1E), 1.0f);
         c.glyph(Rect{r.x + 10, r.cy() - 6, 12, 12}, G_Slider, color::brand2, 1.4f);
         c.text(Rect{r.x + 28, r.cy() - 7, 150, 14}, L"Customize Value", 11.5f, 600, 0xF2FFFFFFu);
-        c.text(Rect{r.right() - 230, r.cy() - 6.5f, 200, 13}, active ? L"Saved for the next spoof" : L"Company · Model · Serial", 10,
-               500, 0xFF9C9CB0u, 2);
+        std::wstring trail = active ? L"Saved for the next spoof" : (advanced ? L"Company · Model · Serial" : L"Machine · Serial numbers");
+        c.text(Rect{r.right() - 230, r.cy() - 6.5f, 200, 13}, trail, 10, 500, 0xFF9C9CB0u, 2);
         c.glyph(Rect{r.right() - 22, r.cy() - 5, 10, 10}, G_ChevronRight, 0xFF9C9CB0u, 1.4f);
         addHit(C_CUSTOMIZE_OPEN, r);
     }
@@ -643,18 +668,24 @@ void drawSuccessPanel(Canvas &c, AppModel &m)
     c.text(Rect{p.x, p.y + 166, w, 16}, L"Launch Roblox now?", 13, 500, 0xFFA6A6B8u, 1);
 
     const Identity &id = m.state.activeIdentity;
-    Rect box{p.x + 24, p.y + 192, w - 48, 94};
-    c.fillRound(box, 12, whiteA(0x0E));
-    c.strokeRound(box, 12, whiteA(0x14), 1.0f);
     struct Line {
         const wchar_t *label;
         std::wstring value;
-    } lines[4] = {{L"MAC Address", toW(id.macAddress)},
-                  {L"Machine GUID", toW(id.machineGuid)},
-                  {L"Serial Number", toW(id.serialNumber)},
-                  {L"CPU", toW(catalog::brandString(id.cpu.company, id.cpu.model))}};
-    for (int i = 0; i < 4; i++) {
-        float ly = box.y + 10 + i * 19.0f;
+    };
+    std::vector<Line> lines;
+    lines.push_back({L"MAC Address", toW(id.macAddress)});
+    lines.push_back({L"Machine GUID", toW(id.machineGuid)});
+    lines.push_back({L"Serial Number", toW(id.serialNumber)});
+    if (m.state.advancedHardwareEnabled) {
+        lines.push_back({L"CPU", toW(catalog::brandString(id.cpu.company, id.cpu.model))});
+        lines.push_back({L"GPU", toW(catalog::brandString(id.gpu.company, id.gpu.model))});
+    }
+    float boxH = 18.0f + (float)lines.size() * 19.0f;
+    Rect box{p.x + 24, p.y + 192, w - 48, boxH};
+    c.fillRound(box, 12, whiteA(0x0E));
+    c.strokeRound(box, 12, whiteA(0x14), 1.0f);
+    for (size_t i = 0; i < lines.size(); i++) {
+        float ly = box.y + 10 + (float)i * 19.0f;
         c.text(Rect{box.x + 11, ly, 110, 14}, lines[i].label, 10.5f, 500, 0xFF9C9CB0u);
         c.text(Rect{box.x + 120, ly, box.w - 132, 14}, lines[i].value, 10.5f, 600, 0xF0FFFFFFu, 2, true);
     }
@@ -774,10 +805,32 @@ const FieldSpec kMachineFields[] = {
     {CF_BIOS_DATE, L"BIOS DATE (MM/DD/YYYY)", L""},
 };
 
+HardwarePart &partForKind(Identity &id, int kind)
+{
+    switch (kind) {
+    case 0: return id.cpu;
+    case 1: return id.gpu;
+    case 2: return id.ram;
+    case 3: return id.ssd;
+    default: return id.battery;
+    }
+}
+
+const HardwarePart &partForKind(const Identity &id, int kind)
+{
+    switch (kind) {
+    case 0: return id.cpu;
+    case 1: return id.gpu;
+    case 2: return id.ram;
+    case 3: return id.ssd;
+    default: return id.battery;
+    }
+}
+
 void drawPresetChips(Canvas &c, float x, float y, int kind, HardwareKind hk, const Identity &id)
 {
     const auto &presets = catalog::presets(hk);
-    const std::string &current = kind == 0 ? id.cpu.company : kind == 1 ? id.gpu.company : kind == 2 ? id.ram.company : id.ssd.company;
+    const std::string &current = partForKind(id, kind).company;
     float cx = x;
     for (size_t i = 0; i < presets.size(); i++) {
         const CompanyPreset &p = presets[i];
@@ -799,12 +852,27 @@ void drawCustomizeDialog(Canvas &c, AppModel &m)
     c.shadow(p, 22, 10, blackA(0x55));
     panel(c, p, 22, true);
     c.text(Rect{p.x + 24, p.y + 18, 300, 22}, L"Customize Value", 18, 800, 0xFFFFFFFFu);
-    c.text(Rect{p.x + 24, p.y + 42, 420, 14}, L"Every spoofable value — company, model and serial.", 11, 500,
-           0xFFA6A6B8u);
+    c.text(Rect{p.x + 24, p.y + 42, 520, 14},
+           L"Choose what Roblox sees. Defaults spoof the machine identity and serial numbers.", 11, 500, 0xFFA6A6B8u);
     c.glyph(Rect{p.right() - 40, p.y + 22, 14, 14}, G_X, 0xFFA6A6B8u, 1.6f);
     addHit(C_CUST_CANCEL, Rect{p.right() - 52, p.y + 10, 40, 34});
 
-    Rect view{p.x + 16, p.y + 66, p.w - 32, p.h - 66 - 58};
+    const bool adv = m.editAdvancedEnabled;
+    Rect toggleRect{p.x + 24, p.y + 68, 38, 20};
+    toggle(c, toggleRect, adv, C_CUST_ADV_TOGGLE);
+    const std::wstring advLabel = L"Enable Advanced Settings";
+    float labelW = c.measure(advLabel, 12, 600);
+    c.text(Rect{p.x + 70, p.y + 71, labelW + 4, 15}, advLabel, 12, 600, 0xF2FFFFFFu);
+    addHit(C_CUST_ADV_TOGGLE, Rect{p.x + 18, p.y + 64, 60 + labelW, 28});
+    Rect helpBtn{p.x + 70 + labelW + 8, p.y + 70, 18, 18};
+    c.circle(helpBtn.cx(), helpBtn.cy(), 8.5f, whiteA(0x22));
+    c.text(Rect{helpBtn.x, helpBtn.y + 2, helpBtn.w, 14}, L"?", 10.5f, 700, 0xFFC0C0D2u, 1);
+    c.text(Rect{p.right() - 260, p.y + 72, 236, 13},
+           adv ? L"CPU · GPU · RAM · SSD · Battery" : L"MAC · GUID · Serial numbers", 10, 500, 0xFF9C9CB0u, 2);
+    c.fillRect(Rect{p.x, p.y + 96, p.w, 1}, whiteA(0x14));
+
+    Rect view{p.x + 16, p.y + 100, p.w - 32, p.h - 100 - 58};
+    g.customizeViewHeight = view.h;
     c.fillRound(view, 14, blackA(0x2A));
     c.strokeRound(view, 14, whiteA(0x14), 1.0f);
     c.pushClip(view);
@@ -835,37 +903,58 @@ void drawCustomizeDialog(Canvas &c, AppModel &m)
     section(L"MACHINE");
     for (const FieldSpec &f : kMachineFields) fieldRow(f.field, f.label);
 
-    section(L"CPU");
-    drawPresetChips(c, x, y, 0, HardwareKind::Cpu, m.editIdentity);
-    y += 30;
-    fieldRow(CF_CPU_COMPANY, L"COMPANY");
-    fieldRow(CF_CPU_MODEL, L"MODEL");
-    fieldRow(CF_CPU_SERIAL, L"SERIAL NUMBER (PROCESSOR ID, 16 HEX)");
+    if (adv) {
+        section(L"CPU");
+        drawPresetChips(c, x, y, 0, HardwareKind::Cpu, m.editIdentity);
+        y += 30;
+        fieldRow(CF_CPU_COMPANY, L"CPU COMPANY");
+        fieldRow(CF_CPU_MODEL, L"CPU MODEL");
+        fieldRow(CF_CPU_SERIAL, L"CPU SERIAL NUMBER (PROCESSOR ID, 16 HEX)");
 
-    section(L"GPU");
-    drawPresetChips(c, x, y, 1, HardwareKind::Gpu, m.editIdentity);
-    y += 30;
-    fieldRow(CF_GPU_COMPANY, L"COMPANY");
-    fieldRow(CF_GPU_MODEL, L"MODEL");
-    fieldRow(CF_GPU_SERIAL, L"SERIAL NUMBER");
+        section(L"GPU");
+        drawPresetChips(c, x, y, 1, HardwareKind::Gpu, m.editIdentity);
+        y += 30;
+        fieldRow(CF_GPU_COMPANY, L"GPU COMPANY");
+        fieldRow(CF_GPU_MODEL, L"GPU MODEL");
+        fieldRow(CF_GPU_SERIAL, L"GPU SERIAL NUMBER");
 
-    section(L"RAM");
-    drawPresetChips(c, x, y, 2, HardwareKind::Ram, m.editIdentity);
-    y += 30;
-    fieldRow(CF_RAM_COMPANY, L"COMPANY");
-    fieldRow(CF_RAM_MODEL, L"MODEL");
-    fieldRow(CF_RAM_SIZE, L"RAM SIZE (GB)");
-    fieldRow(CF_RAM_SERIAL, L"SERIAL NUMBER");
+        section(L"RAM");
+        drawPresetChips(c, x, y, 2, HardwareKind::Ram, m.editIdentity);
+        y += 30;
+        fieldRow(CF_RAM_COMPANY, L"RAM COMPANY");
+        fieldRow(CF_RAM_MODEL, L"RAM MODEL");
+        fieldRow(CF_RAM_SIZE, L"RAM SIZE (GB)");
+        fieldRow(CF_RAM_SERIAL, L"RAM SERIAL NUMBER");
 
-    section(L"SSD");
-    drawPresetChips(c, x, y, 3, HardwareKind::Ssd, m.editIdentity);
-    y += 30;
-    fieldRow(CF_SSD_COMPANY, L"COMPANY");
-    fieldRow(CF_SSD_MODEL, L"MODEL");
-    fieldRow(CF_SSD_SERIAL, L"SERIAL NUMBER");
+        section(L"SSD");
+        drawPresetChips(c, x, y, 3, HardwareKind::Ssd, m.editIdentity);
+        y += 30;
+        fieldRow(CF_SSD_COMPANY, L"SSD COMPANY");
+        fieldRow(CF_SSD_MODEL, L"SSD MODEL");
+        fieldRow(CF_SSD_SERIAL, L"SSD SERIAL NUMBER");
+
+        if (m.realInfo.hasBattery) {
+            section(L"BATTERY");
+            drawPresetChips(c, x, y, 4, HardwareKind::Battery, m.editIdentity);
+            y += 30;
+            fieldRow(CF_BATTERY_COMPANY, L"BATTERY COMPANY");
+            fieldRow(CF_BATTERY_MODEL, L"BATTERY MODEL");
+            fieldRow(CF_BATTERY_SERIAL, L"BATTERY SERIAL NUMBER");
+        }
+    } else {
+        section(L"SERIAL NUMBERS");
+        fieldRow(CF_CPU_SERIAL, L"CPU SERIAL NUMBER (PROCESSOR ID, 16 HEX)");
+        fieldRow(CF_GPU_SERIAL, L"GPU SERIAL NUMBER");
+        fieldRow(CF_RAM_SERIAL, L"RAM SERIAL NUMBER");
+        fieldRow(CF_SSD_SERIAL, L"SSD SERIAL NUMBER");
+        if (m.realInfo.hasBattery) fieldRow(CF_BATTERY_SERIAL, L"BATTERY SERIAL NUMBER");
+    }
 
     c.popClip();
     g.customizeContentHeight = y + g.scrollCustomize - view.y + 10;
+    float maxScroll = g.customizeContentHeight - view.h;
+    if (maxScroll < 0) maxScroll = 0;
+    if (g.scrollCustomize > maxScroll) g.scrollCustomize = maxScroll;
 
     /* footer */
     Rect randomize{p.x + 20, p.bottom() - 46, 128, 32};
@@ -885,6 +974,17 @@ void drawCustomizeDialog(Canvas &c, AppModel &m)
     c.fillRoundGradient(save, 9, color::brand, color::brand2);
     c.text(Rect{save.x, save.cy() - 7.5f, save.w, 15}, L"Save", 12, 700, 0xFFFFFFFFu, 1);
     addHit(C_CUST_SAVE, save);
+
+    if (hover(helpBtn)) {
+        const wchar_t *tip = L"Enabling these values may break your game rendering.";
+        float tw = c.measure(tip, 9.5f, 500) + 18;
+        float tx = helpBtn.x + helpBtn.w + 6;
+        if (tx + tw > p.right() - 8) tx = p.right() - 8 - tw;
+        Rect tipRect{tx, helpBtn.y + 20, tw, 22};
+        c.fillRound(tipRect, 6, 0xF20B0B14u);
+        c.strokeRound(tipRect, 6, whiteA(0x24), 1.0f);
+        c.text(Rect{tipRect.x, tipRect.cy() - 6.5f, tipRect.w, 13}, tip, 9.5f, 500, 0xFFEDEDF6u, 1);
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1081,6 +1181,7 @@ void applyReroll(AppModel &m, int field)
     case CF_GPU_SERIAL:
     case CF_RAM_SERIAL:
     case CF_SSD_SERIAL:
+    case CF_BATTERY_SERIAL:
         wraith_gen_serial(buf, sizeof(buf));
         value = buf;
         break;
@@ -1094,13 +1195,17 @@ void applyReroll(AppModel &m, int field)
 
 void applyPreset(AppModel &m, int kind, int index)
 {
-    HardwareKind hk = kind == 0 ? HardwareKind::Cpu : kind == 1 ? HardwareKind::Gpu : kind == 2 ? HardwareKind::Ram : HardwareKind::Ssd;
+    HardwareKind hk = kind == 0 ? HardwareKind::Cpu
+                    : kind == 1 ? HardwareKind::Gpu
+                    : kind == 2 ? HardwareKind::Ram
+                    : kind == 3 ? HardwareKind::Ssd
+                                : HardwareKind::Battery;
     const auto &presets = catalog::presets(hk);
     if (index < 0 || index >= (int)presets.size()) return;
     const CompanyPreset &p = presets[index];
-    HardwarePart *part = kind == 0 ? &m.editIdentity.cpu : kind == 1 ? &m.editIdentity.gpu : kind == 2 ? &m.editIdentity.ram : &m.editIdentity.ssd;
-    part->company = p.company;
-    if (!p.models.empty()) part->model = p.models[rand() % p.models.size()];
+    HardwarePart &part = partForKind(m.editIdentity, kind);
+    part.company = p.company;
+    if (!p.models.empty()) part.model = p.models[rand() % p.models.size()];
     m.dirty = true;
 }
 
@@ -1120,7 +1225,7 @@ void activate(int id, HWND hwnd)
         applyReroll(m, id - C_CUST_REROLL_BASE);
         return;
     }
-    if (id >= C_CUST_PRESET_BASE && id < C_CUST_PRESET_BASE + 64) {
+    if (id >= C_CUST_PRESET_BASE && id < C_CUST_PRESET_BASE + 80) {
         int v = id - C_CUST_PRESET_BASE;
         applyPreset(m, v / 16, v % 16);
         return;
@@ -1191,6 +1296,15 @@ void activate(int id, HWND hwnd)
         break;
     case C_CUST_RANDOMIZE:
         m.randomizeEdit();
+        break;
+    case C_CUST_ADV_TOGGLE:
+        if (m.editingField >= 0) {
+            m.syncEditBufferToIdentity();
+            m.editingField = -1;
+            m.editBuffer.clear();
+        }
+        m.editAdvancedEnabled = !m.editAdvancedEnabled;
+        m.dirty = true;
         break;
     case C_SET_CLOSE:
         m.dialog = 0;
@@ -1358,7 +1472,7 @@ void uiMouseWheel(int delta)
 {
     if (!g_model) return;
     if (g_model->dialog == 1) {
-        float visible = 564 - 66 - 58;
+        float visible = g.customizeViewHeight > 0 ? g.customizeViewHeight : 408;
         float maximum = g.customizeContentHeight - visible;
         if (maximum < 0) maximum = 0;
         g.scrollCustomize -= (float)delta / 120.0f * 44.0f;

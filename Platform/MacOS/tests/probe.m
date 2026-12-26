@@ -1,8 +1,3 @@
-/*
- * Small probe used by tests/run_tests.sh to check what a process sees with
- * WraithSpoofer.dylib injected. The real hardware on the system must stay
- * unchanged while these values are swapped.
- */
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>

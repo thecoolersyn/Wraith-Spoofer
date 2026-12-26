@@ -115,7 +115,6 @@ bool launch(std::string *error)
 }
 
 /* ------------------------------------------------------------------ */
-/* Traces — Real 3.4.4 SmartCleaner list, moved to a backup instead of     */
 /* deleted so Revert (and the boot check) can put everything back.          */
 /* ------------------------------------------------------------------ */
 

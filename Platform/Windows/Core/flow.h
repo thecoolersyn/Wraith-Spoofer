@@ -43,7 +43,7 @@ bool probeKernel(byovd::ProbeReport *report, std::string *error);
 
 /* Read-only comparison of the live machine against the active identity. */
 void verify(const Identity &identity, const RealMachineInfo &real, std::vector<std::string> *lines, bool *allMatch,
-            int *mismatchCount);
+            int *mismatchCount, bool advanced = true);
 
 }  // namespace flow
 }  // namespace wraith

@@ -13,6 +13,10 @@ struct CustomizeValueSheet: View {
         GridItem(.flexible(), spacing: 10)
     ]
 
+    private var availableKinds: [HardwareKind] {
+        HardwareKind.allCases.filter { $0 != .battery || model.hasBattery }
+    }
+
     init(model: AppModel) {
         self.model = model
         _draft = State(initialValue: model.editableIdentity)
@@ -29,7 +33,7 @@ struct CustomizeValueSheet: View {
                 VStack(spacing: 10) {
                     machineCard
                     if advancedEnabled {
-                        ForEach(HardwareKind.allCases) { kind in
+                        ForEach(availableKinds) { kind in
                             hardwareCard(kind)
                         }
                     } else {
@@ -117,7 +121,7 @@ struct CustomizeValueSheet: View {
     }
 
     private var footer: some View {
-        let error = IdentityValidator.firstError(for: draft, advanced: advancedEnabled)
+        let error = IdentityValidator.firstError(for: draft, advanced: advancedEnabled, hasBattery: model.hasBattery)
         return HStack(spacing: 10) {
             if let error = error {
                 HStack(alignment: .top, spacing: 6) {
@@ -246,7 +250,7 @@ struct CustomizeValueSheet: View {
                     subtitle: "All serial numbers stay randomized with Advanced Settings off"
                 )
                 LazyVGrid(columns: columns, spacing: 7) {
-                    ForEach(HardwareKind.allCases) { kind in
+                    ForEach(availableKinds) { kind in
                         editorField(
                             icon: kind.icon,
                             label: "\(kind.title) Serial Number",

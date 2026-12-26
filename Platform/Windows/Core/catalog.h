@@ -35,7 +35,7 @@ std::string isoNow();
 Identity newIdentity();
 Identity reroll(const Identity &identity);
 Identity normalized(const Identity &identity);
-std::string firstError(const Identity &identity);
+std::string firstError(const Identity &identity, bool advanced = true, bool hasBattery = true);
 
 }  // namespace catalog
 }  // namespace wraith

@@ -4,7 +4,6 @@ import Foundation
 /// Dev check for the Accounts tab (`Wraith Spoofer --accounttest /path/to/cookie.txt`).
 /// Uses a temporary Wraith Spoofer data folder and opens Roblox's home screen
 /// with the saved account and an active spoof, then closes Roblox. It does not
-/// touch the real Roblox data folder.
 @MainActor
 enum AccountTest {
     static func run(cookiePath: String) async -> Int32 {

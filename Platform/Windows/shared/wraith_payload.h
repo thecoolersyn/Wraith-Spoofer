@@ -1,19 +1,3 @@
-/*
- * Wraith Spoofer for Windows — manual-map kernel payload contract.
- *
- * The payload (WraithPayload.sys) is never loaded as a service: the usermode
- * loader maps it into non-paged pool through the iQVW64 vulnerable driver
- * (the same technique as the Real 3.4.4 spoofer) and calls its DriverEntry
- * with NULL arguments. The payload finds its own configuration by the magic
- * below: the loader searches the staged image for "WRTHCFG1" and writes this
- * struct in place before the image is copied into kernel memory. The payload
- * writes its results into the same struct, which the loader reads back with
- * the vulnerable driver's kernel memcpy.
- *
- * Because the pool allocation stays resident while the spoof is live, the
- * payload keeps its globals (hook state, original SMBIOS snapshot) and the
- * loader can call its entry again with WRAITH_PAYLOAD_ACTION_RESTORE.
- */
 #ifndef WRAITH_PAYLOAD_H
 #define WRAITH_PAYLOAD_H
 

@@ -277,6 +277,12 @@ void Canvas::glyph(Rect r, int glyphId, unsigned int color, float stroke)
         g->DrawLine(&pen, X(0.7f), Y(0.76f), X(0.7f), Y(0.9f));
         break;
     }
+    case G_Battery: {
+        g->DrawRectangle(&pen, X(0.14f), Y(0.3f), w * 0.64f, h * 0.4f);
+        g->DrawLine(&pen, X(0.78f), Y(0.42f), X(0.78f), Y(0.58f));
+        g->FillRectangle(&brush, X(0.22f), Y(0.38f), w * 0.34f, h * 0.24f);
+        break;
+    }
     case G_Shield: {
         GraphicsPath p;
         p.AddLine(X(0.5f), Y(0.1f), X(0.86f), Y(0.24f));

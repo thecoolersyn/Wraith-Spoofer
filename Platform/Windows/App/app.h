@@ -101,6 +101,9 @@ enum CustomField {
     CF_SSD_COMPANY,
     CF_SSD_MODEL,
     CF_SSD_SERIAL,
+    CF_BATTERY_COMPANY,
+    CF_BATTERY_MODEL,
+    CF_BATTERY_SERIAL,
     CF_COUNT
 };
 
@@ -130,6 +133,7 @@ public:
     bool accountBusy = false;
     std::wstring accountMessage;
     Identity editIdentity;
+    bool editAdvancedEnabled = false;
     int editingField = -1; /* index into the customize field list */
     std::wstring editBuffer;
     std::wstring statusLine;

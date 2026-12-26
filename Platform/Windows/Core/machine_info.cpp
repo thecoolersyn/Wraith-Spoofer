@@ -3,6 +3,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <setupapi.h>
 #include <windows.h>
 #include <winioctl.h>
 
@@ -283,10 +284,30 @@ std::string lastBootTimeIso()
     return buf;
 }
 
+static bool detectBattery()
+{
+    SYSTEM_POWER_STATUS sp;
+    ZeroMemory(&sp, sizeof(sp));
+    if (GetSystemPowerStatus(&sp) && sp.BatteryFlag != 128 && sp.BatteryFlag != 255 && sp.BatteryFlag != 0) return true;
+    static const GUID kBatteryClass = {0x72631e54,
+                                       0x78a4,
+                                       0x11d0,
+                                       {0xbc, 0xf7, 0x00, 0xaa, 0x00, 0xb7, 0xb3, 0x2a}};
+    HDEVINFO devs = SetupDiGetClassDevsW(&kBatteryClass, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+    if (devs == INVALID_HANDLE_VALUE) return false;
+    SP_DEVICE_INTERFACE_DATA iface;
+    iface.cbSize = sizeof(iface);
+    bool found = SetupDiEnumDeviceInterfaces(devs, nullptr, &kBatteryClass, 0, &iface) != FALSE;
+    SetupDiDestroyDeviceInfoList(devs);
+    return found;
+}
+
 RealMachineInfo probe()
 {
     RealMachineInfo info;
     char tmp[128];
+
+    info.hasBattery = detectBattery();
 
     reg::readString(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography", L"MachineGuid", &info.machineGuid);
 

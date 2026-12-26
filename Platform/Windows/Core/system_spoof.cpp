@@ -152,8 +152,6 @@ bool writeNicAddress(const std::string &mac, const RealMachineInfo &real,
     wraith_bytes_to_hex(bytes, 6, hex);
     std::string value = hex;
 
-    /* Real 3.4.4 "spoofMac": every adapter class key that has a NetCfgInstanceId
-       gets a new NetworkAddress, read back to verify the write. */
     bool patched = false;
     for (const auto &sub : reg::enumSubKeys(HKEY_LOCAL_MACHINE, kNetClassKey)) {
         std::wstring keyPath = std::wstring(kNetClassKey) + L"\\" + sub;

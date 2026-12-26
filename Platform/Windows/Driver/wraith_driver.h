@@ -1,18 +1,3 @@
-/*
- * Wraith Spoofer for Windows — manual-map kernel payload internals.
- *
- * The payload is copied into non-paged pool by the usermode iQVW64 loader
- * (the same BYOVD technique as the Real 3.4.4 spoofer, see Core/byovd.cpp)
- * and its DriverEntry is called with NULL arguments. It finds its
- * configuration through the WRAITH_PAYLOAD_MAGIC_TEXT marker in .data, applies
- * the spoof, and stays resident (the pool allocation is kept) so the loader
- * can call the entry again to restore and unhook.
- *
- * The spoofing engine (SMBIOS physical-table patch, \Driver\disk hook, NDIS
- * miniport hook) is adapted from FiYHer/EASY-HWID-SPOOFER (GPL-3.0), see
- * NOTICE.md; the buffer patching lives in shared/wraith_logic.c and is unit
- * tested on the host before it ever runs in ring 0.
- */
 #ifndef WRAITH_DRIVER_H
 #define WRAITH_DRIVER_H
 

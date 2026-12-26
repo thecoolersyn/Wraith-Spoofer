@@ -29,10 +29,11 @@ struct Identity {
     HardwarePart gpu;
     HardwarePart ram;
     HardwarePart ssd;
+    HardwarePart battery;
     int ramSizeGB = 32;
 };
 
-enum class HardwareKind { Cpu, Gpu, Ram, Ssd };
+enum class HardwareKind { Cpu, Gpu, Ram, Ssd, Battery };
 inline const char *hardwareKindTitle(HardwareKind kind)
 {
     switch (kind) {
@@ -40,6 +41,7 @@ inline const char *hardwareKindTitle(HardwareKind kind)
     case HardwareKind::Gpu: return "GPU";
     case HardwareKind::Ram: return "RAM";
     case HardwareKind::Ssd: return "SSD";
+    case HardwareKind::Battery: return "Battery";
     }
     return "";
 }
@@ -105,6 +107,7 @@ struct State {
     std::string tracesBackupName;
     bool cleanTraces = false;
     bool deepDisk = false; /* opt-in storport deep mode */
+    bool advancedHardwareEnabled = false;
     OriginalSnapshot original;
     KernelSession kernel;      /* resident payload while the spoof is active */
     unsigned kernelApplied = 0; /* WRAITH_T_* the payload reported as applied */

@@ -1,20 +1,3 @@
-/*
- * BYOVD kernel loader — port of the Real 3.4.4 spoofer kernel phase.
- * Source of the technique: opiumwarefree/reconstructed/real-spoofer
- * (src/phase_kernel.cpp, itself a reconstruction of Real 3.4.4's Spoofer.exe).
- *
- * Hardening added on top of the reconstruction:
- *   - every kernel read/write goes through one checked IOCTL wrapper; failures
- *     abort the phase with a specific message instead of continuing half-way;
- *   - the resident payload's pool is freed on every error path;
- *   - the NtAddAtom stub is always restored, also when the call fails;
- *   - the payload configuration struct is only patched when the magic sits in
- *     a writable section and the version field matches;
- *   - import resolution reports which symbol failed;
- *   - the temporary service, its registry key and the dropped iQVW64 copy are
- *     always cleaned up (the file is overwritten with random bytes first, as
- *     the original does).
- */
 #include "byovd.h"
 
 #ifndef WIN32_LEAN_AND_MEAN

@@ -1,21 +1,3 @@
-/*
- * BYOVD kernel loader — port of the Real 3.4.4 spoofer kernel phase
- * (opiumwarefree/reconstructed/real-spoofer/src/phase_kernel.cpp).
- *
- * iQVW64.SYS (Intel's vulnerable Network Adapter Diagnostic driver, device
- * \\.\Nal, IOCTL 0x80862007) gives us a kernel memory read/write primitive.
- * With it this loader:
- *   - writes iQVW64 to %TEMP%, loads it with NtLoadDriver under a random
- *     service name, opens \\.\Nal;
- *   - hides the driver's LDR BaseDllName and removes it from the kernel
- *     driver cache (PiDDBCacheTable) on a best-effort basis;
- *   - maps an x64 driver image into non-paged pool (relocations, security
- *     cookie, kernel import resolution) and calls its DriverEntry through a
- *     temporary NtAddAtom syscall stub;
- *   - can call the resident payload's entry again (restore) and free its pool.
- *
- * No test signing is needed: the only signed driver Windows loads is iQVW64.
- */
 #pragma once
 
 #include <cstdint>

@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 
 /// End-to-end check of the production spoof → launch → revert flow against
-/// real Roblox (`Wraith Spoofer --flowtest`). The original Roblox data and
 /// Wraith Spoofer state files are restored before it exits.
 @MainActor
 enum FlowTest {
@@ -51,8 +50,8 @@ enum FlowTest {
             _ = await model.terminateRoblox()
         }
 
-        // Default mode: Advanced Settings is off, so hardware models/RAM/company
-        // stay real and only the machine identity and serial numbers are sent.
+        // Default mode: Advanced Settings is off, so hardware models, RAM size
+        // and component companies are left untouched.
         check(model.advancedHardwareEnabled == false, "advanced hardware is off by default")
         let basicPairs = Dictionary(uniqueKeysWithValues: model.launchEnvironmentPairs(
             identity: model.draftIdentity,
@@ -69,10 +68,26 @@ enum FlowTest {
         check(basicPairs["WRAITH_RAM_SERIAL"] == model.draftIdentity.hardware.ram.serial, "basic env carries RAM serial")
         check(basicPairs["WRAITH_SSD_SERIAL"] == model.draftIdentity.hardware.ssd.serial, "basic env carries SSD serial")
         check(basicPairs["WRAITH_BATTERY_SERIAL"] == model.draftIdentity.hardware.battery.serial, "basic env carries battery serial")
-        check(basicPairs["WRAITH_CPU_MODEL"] == nil, "basic env leaves CPU model real")
-        check(basicPairs["WRAITH_GPU_MODEL"] == nil, "basic env leaves GPU name real")
-        check(basicPairs["WRAITH_RAM_BYTES"] == nil, "basic env leaves RAM size real")
-        check(basicPairs["WRAITH_SSD_COMPANY"] == nil && basicPairs["WRAITH_BATTERY_COMPANY"] == nil, "basic env leaves component companies real")
+        check(basicPairs["WRAITH_CPU_MODEL"] == nil, "basic env leaves CPU model untouched")
+        check(basicPairs["WRAITH_GPU_MODEL"] == nil, "basic env leaves GPU name untouched")
+        check(basicPairs["WRAITH_RAM_BYTES"] == nil, "basic env leaves RAM size untouched")
+        check(basicPairs["WRAITH_SSD_COMPANY"] == nil && basicPairs["WRAITH_BATTERY_COMPANY"] == nil, "basic env leaves component companies untouched")
+
+        // Machines without a battery skip battery values and validation.
+        model.hasBattery = false
+        let noBatteryPairs = Dictionary(uniqueKeysWithValues: model.launchEnvironmentPairs(
+            identity: model.draftIdentity,
+            interface: "en0",
+            dylib: URL(fileURLWithPath: "/tmp/WraithSpoofer.dylib"),
+            cookie: nil
+        ))
+        check(noBatteryPairs["WRAITH_BATTERY_SERIAL"] == nil && noBatteryPairs["WRAITH_BATTERY_COMPANY"] == nil, "no battery omits battery env")
+        var noBatteryIdentity = model.draftIdentity
+        noBatteryIdentity.hardware.battery.serial = ""
+        noBatteryIdentity.hardware.battery.company = ""
+        check(IdentityValidator.firstError(for: noBatteryIdentity, advanced: true, hasBattery: false) == nil, "no battery skips battery validation")
+        check(IdentityValidator.firstError(for: noBatteryIdentity, advanced: true, hasBattery: true) != nil, "battery present validates battery")
+        model.hasBattery = true
 
         // Customize every hardware value with Advanced Settings on, then make
         // sure Spoof applies them and does not overwrite the customization.

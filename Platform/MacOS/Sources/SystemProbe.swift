@@ -30,6 +30,18 @@ enum SystemProbe {
         sysctlString("kern.uuid") ?? ""
     }
 
+    static func hasBattery() -> Bool {
+        let classes = ["AppleSmartBattery", "AppleARMBattery", "ApplePMUBattery"]
+        for className in classes {
+            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(className))
+            if service != 0 {
+                IOObjectRelease(service)
+                return true
+            }
+        }
+        return false
+    }
+
     static func primaryInterface() -> String {
         if let store = SCDynamicStoreCreate(nil, "WraithSpoofer" as CFString, nil, nil),
            let value = SCDynamicStoreCopyValue(store, "State:/Network/Global/IPv4" as CFString) as? [String: Any],

@@ -243,8 +243,8 @@ bool resetNtuserAcl(std::wstring *detail)
 }
 
 /* --- "wmi": overwrite Win32_ComputerSystemProduct.UUID and RAM serial ------ */
-bool wmiOverwriteProperty(const wchar_t *wqlQuery, const wchar_t *property, const std::wstring &newValue,
-                          std::wstring *detail)
+bool wmiOverwriteProperty(const wchar_t *namespaceName, const wchar_t *wqlQuery, const wchar_t *property,
+                          const std::wstring &newValue, std::wstring *detail)
 {
     HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     bool didInit = SUCCEEDED(hr);
@@ -261,7 +261,7 @@ bool wmiOverwriteProperty(const wchar_t *wqlQuery, const wchar_t *property, cons
     hr = CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_IWbemLocator,
                           reinterpret_cast<void **>(&locator));
     if (SUCCEEDED(hr) && locator) {
-        BSTR ns = SysAllocString(L"ROOT\\CIMV2");
+        BSTR ns = SysAllocString(namespaceName);
         hr = locator->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services);
         SysFreeString(ns);
         if (SUCCEEDED(hr) && services) {
@@ -304,10 +304,26 @@ bool spoofWmi(const Identity &identity, std::wstring *detail)
 {
     std::wstring uuid = widen(identity.machineGuid);
     std::wstring ramSerial = widen(identity.ram.serial);
-    bool uuidOk = wmiOverwriteProperty(L"SELECT * FROM Win32_ComputerSystemProduct", L"UUID", uuid, detail);
-    bool serialOk = wmiOverwriteProperty(L"SELECT * FROM Win32_PhysicalMemory", L"SerialNumber", ramSerial, detail);
+    bool uuidOk = wmiOverwriteProperty(L"ROOT\\CIMV2", L"SELECT * FROM Win32_ComputerSystemProduct", L"UUID", uuid, detail);
+    bool serialOk =
+        wmiOverwriteProperty(L"ROOT\\CIMV2", L"SELECT * FROM Win32_PhysicalMemory", L"SerialNumber", ramSerial, detail);
     if (detail && uuidOk && serialOk) *detail = L"WMI UUID and RAM serial rewritten";
     return uuidOk && serialOk;
+}
+
+bool spoofBatteryWmi(const std::string &serial, const std::string &company, const std::string &model,
+                     bool includeModelCompany, std::wstring *detail)
+{
+    bool ok = wmiOverwriteProperty(L"ROOT\\WMI", L"SELECT * FROM BatteryStaticData", L"SerialNumber", widen(serial),
+                                   detail);
+    if (includeModelCompany) {
+        bool companyOk = wmiOverwriteProperty(L"ROOT\\WMI", L"SELECT * FROM BatteryStaticData", L"ManufactureName",
+                                              widen(company), detail);
+        bool modelOk =
+            wmiOverwriteProperty(L"ROOT\\WMI", L"SELECT * FROM BatteryStaticData", L"DeviceName", widen(model), detail);
+        ok = ok && companyOk && modelOk;
+    }
+    return ok;
 }
 
 bool restartWmiService()

@@ -10,6 +10,11 @@ The Windows side of Wraith Spoofer: a **real** HWID spoofer — a vulnerable-dri
   **Start Spoof** hold button, the flow overlay with one log line per value,
   the **Spoof successful / Launch Roblox now?** panel, **Already Spoofed** +
   re-spoof confirmation, **Revert**, and **Clean Roblox traces**.
+  **Enable Advanced Settings** is off by default: the basic spoof changes the
+  machine identity and serial numbers only, while turning it on unlocks
+  CPU/GPU/RAM/SSD/battery company, model and size editing (hover the **(?)** for
+  the warning tooltip). Battery fields are detected automatically and skipped
+  on desktops without a battery.
 - **Accounts tab** — import a `.ROBLOSECURITY` cookie (checked against
   `users.roblox.com`, avatar downloaded), then launch Roblox as that account.
 - **Settings** — kernel target probe, boot check, revert, deep disk mode, data

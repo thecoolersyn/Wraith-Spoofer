@@ -1,4 +1,3 @@
-/* Reads the machine's real identifiers (registry, firmware table, adapters, disks). */
 #pragma once
 
 #include <string>
@@ -34,6 +33,7 @@ struct RealMachineInfo {
     int ramGB = 0;
     int smbiosSource = 0; /* 2 = firmware table, 1 = mssmbios registry cache, 0 = none */
     bool smbiosValid = false;
+    bool hasBattery = false;
     std::vector<AdapterInfo> adapters;
     std::vector<DiskInfo> disks;
 };

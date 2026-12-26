@@ -1,11 +1,3 @@
-/*
- * Host-side unit tests for the portable Wraith spoof logic.
- *
- * Built and run on macOS/Linux with clang + ASan + UBSan (tests/host/run_tests.sh)
- * and on Windows with cl.exe (build.ps1). The same wraith_logic.c is compiled
- * into the kernel driver, so any out-of-bounds write found here would have been
- * a bugcheck on a real machine.
- */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

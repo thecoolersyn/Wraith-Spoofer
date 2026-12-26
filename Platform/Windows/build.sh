@@ -5,7 +5,6 @@
 #   3. driver sources compiled to x64 COFF objects (DDK headers, -Wall -Wextra)
 #   4. WraithSpoofer.exe (GUI) and wraithctl.exe (CLI) linked as Windows x64 PEs
 #
-# The real driver image (WraithSpoofer.sys) and the signed app build are made on
 # Windows with build.ps1 (WDK + MSVC). This script proves the same sources build
 # cleanly and links from a Mac.
 set -eu

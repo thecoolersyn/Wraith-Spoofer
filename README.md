@@ -20,7 +20,7 @@
 
 ### Advanced Settings
 
-By default Wraith Spoofer only spoofs the machine identity and serial numbers. Turn on **Enable Advanced Settings** in Customize Value to also customize the CPU and GPU models/companies, RAM company, model and size, and SSD and battery details. Hover the **(?)** beside the toggle for a small tooltip: *“Enabling these values may break your game rendering.”*
+By default Wraith Spoofer only spoofs the machine identity and serial numbers. Turn on **Enable Advanced Settings** in Customize Value to also customize the CPU and GPU models/companies, RAM company, model and size, and SSD and battery details. Hover the **(?)** beside the toggle for a small tooltip: *“Enabling these values may break your game rendering.”* Battery fields are hidden and skipped on machines without a battery, such as a Mac mini or a desktop PC.
 
 <p align="center">
   <img src="Platform/MacOS/Resources/preview-customize.png" width="520" alt="Customize Value sheet">
@@ -28,7 +28,7 @@ By default Wraith Spoofer only spoofs the machine identity and serial numbers. T
 
 ## Windows
 
-The Windows version lives in [`Platform/Windows`](Platform/Windows/README.md) and has the same Spoof and Accounts flow. It uses a kernel payload loaded through the signed `iQVW64.SYS` driver, with its own app and CLI. Build it on Windows with:
+The Windows version lives in [`Platform/Windows`](Platform/Windows/README.md) and has the same Spoof and Accounts flow, including **Enable Advanced Settings** (off by default), serial-number-only basic spoofing, and battery detection that skips battery fields when no battery is present. It uses a kernel payload loaded through the signed `iQVW64.SYS` driver, with its own app and CLI. Build it on Windows with:
 
 ```powershell
 cd Platform\Windows

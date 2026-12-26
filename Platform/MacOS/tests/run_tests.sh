@@ -1,7 +1,6 @@
 #!/bin/bash
 # Checks WraithSpoofer.dylib in a small probe process: every identifier is
-# swapped, while the real hardware and interface configuration on the system
-# are unchanged.
+# swapped while the interface configuration on the system stays unchanged.
 set -euo pipefail
 
 MACOS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -92,7 +91,6 @@ for line in "${expected[@]}"; do
 done
 
 # Metal can be unavailable in a headless CI shell; when it is present the GPU
-# name must be renamed. Real Roblox launches are checked separately by FlowTest.
 if grep -q '^gpu_name=(none)' <<<"$OUT"; then
     echo "note: Metal device unavailable in this shell; GPU hook skipped here"
 elif ! grep -qxF "gpu_name=AMD Radeon RX 7900 XTX" <<<"$OUT"; then
@@ -108,7 +106,6 @@ if ! grep -q '^macs=.*en0:3a:11:22:33:44:55' <<<"$OUT"; then
     exit 1
 fi
 
-# Battery and SSD only exist on real Mac laptops; check them when present.
 if grep -q '^battery_serial=(no-battery)' <<<"$OUT"; then
     echo "note: no AppleSmartBattery on this machine; battery hook skipped"
 else

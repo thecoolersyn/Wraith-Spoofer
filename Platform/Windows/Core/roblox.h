@@ -20,11 +20,6 @@ struct TracesResult {
     std::string error;
 };
 
-/* Real 3.4.4 "SmartCleaner" list, but moved instead of deleted: %LOCALAPPDATA%\
-   Roblox (logs, LocalStorage, Versions, rbx-storage.*, settings XML...), %TEMP%\
-   Roblox, Program Files (x86)\Roblox\Versions, Bloxstrap/Fishstrap versions and
-   settings, Start-Menu shortcuts and the HKCU Roblox registry trees all go to
-   Backups\traces-<time>\ so Revert can put them back. */
 TracesResult backupAndClearTraces();
 TracesResult restoreTraces(const std::string &backupName);
 bool tracesBackupExists(const std::string &backupName);

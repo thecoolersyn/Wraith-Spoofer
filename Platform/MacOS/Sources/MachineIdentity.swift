@@ -50,7 +50,6 @@ enum IdentityGenerator {
         return bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
     }
 
-    /// Serial numbers follow the real-world shape of each component:
     /// Apple batteries start with "D", SSDs use a 16-character hex serial,
     /// and RAM / CPU / GPU parts get a 12-character alphanumeric serial.
     static func componentSerial(for kind: HardwareKind, company: String) -> String {
@@ -205,7 +204,7 @@ enum IdentityGenerator {
 }
 
 enum IdentityValidator {
-    static func firstError(for identity: MachineIdentity, advanced: Bool = true) -> String? {
+    static func firstError(for identity: MachineIdentity, advanced: Bool = true, hasBattery: Bool = true) -> String? {
         let value = IdentityGenerator.normalized(identity)
         if !IdentityGenerator.isValidUUID(value.hardwareUUID) {
             return "Machine GUID must be a UUID like 9F3C2B7A-5D41-4E86-B0A2-7C1D5E9F4A63."
@@ -223,6 +222,7 @@ enum IdentityValidator {
             return "Mac Model must be a short identifier like Mac15,6 (no spaces)."
         }
         for kind in HardwareKind.allCases {
+            if kind == .battery && !hasBattery { continue }
             let part = value.hardware.part(for: kind)
             if !IdentityGenerator.isValidComponentSerial(part.serial) {
                 return "\(kind.title) Serial Number can't be empty or contain spaces (max 48 characters)."

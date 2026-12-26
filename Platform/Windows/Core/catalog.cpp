@@ -55,6 +55,17 @@ static const std::vector<CompanyPreset> kSsdPresets = {
     {"Seagate", "Seagate", {"FireCuda 540 2TB", "BarraCuda Q5 1TB"}},
 };
 
+static const std::vector<CompanyPreset> kBatteryPresets = {
+    {"Simplo", "Simplo", {"Simplo Li-ion Battery"}},
+    {"Dynapack", "Dynapack", {"Dynapack Li-ion Battery"}},
+    {"Sunwoda", "Sunwoda", {"Sunwoda Li-ion Battery"}},
+    {"Desay", "Desay", {"Desay Li-ion Battery"}},
+    {"LG", "LG", {"LG Li-ion Battery"}},
+    {"Panasonic", "Panasonic", {"Panasonic Li-ion Battery"}},
+    {"Samsung", "Samsung", {"Samsung Li-ion Battery"}},
+    {"BYD", "BYD", {"BYD Li-ion Battery"}},
+};
+
 static const std::vector<SystemPreset> kSystemPresets = {
     {"ASUSTeK COMPUTER INC.", {"ROG STRIX B650E-F GAMING WIFI", "TUF GAMING B650-PLUS WIFI", "PRIME Z790-P WIFI", "ROG STRIX Z790-A GAMING WIFI II", "ProArt X670E-CREATOR WIFI"}},
     {"Micro-Star International Co., Ltd.", {"MAG B650 TOMAHAWK WIFI (MS-7E26)", "MPG Z790 CARBON WIFI (MS-7D89)", "PRO B760M-A WIFI (MS-7D99)", "MEG X670E ACE (MS-7D69)"}},
@@ -74,6 +85,7 @@ const std::vector<CompanyPreset> &presets(HardwareKind kind)
     case HardwareKind::Gpu: return kGpuPresets;
     case HardwareKind::Ram: return kRamPresets;
     case HardwareKind::Ssd: return kSsdPresets;
+    case HardwareKind::Battery: return kBatteryPresets;
     }
     return kCpuPresets;
 }
@@ -241,6 +253,7 @@ Identity newIdentity()
         }
     }
     fillPart(&id.ssd, HardwareKind::Ssd, kSsdPresets[nextRand() % kSsdPresets.size()]);
+    fillPart(&id.battery, HardwareKind::Battery, kBatteryPresets[nextRand() % kBatteryPresets.size()]);
     return id;
 }
 
@@ -260,6 +273,7 @@ Identity reroll(const Identity &identity)
     out.gpu.serial = componentSerial(HardwareKind::Gpu);
     out.ram.serial = componentSerial(HardwareKind::Ram);
     out.ssd.serial = componentSerial(HardwareKind::Ssd);
+    out.battery.serial = componentSerial(HardwareKind::Battery);
     return out;
 }
 
@@ -305,6 +319,9 @@ Identity normalized(const Identity &identity)
     out.ssd.company = trim(out.ssd.company);
     out.ssd.model = trim(out.ssd.model);
     out.ssd.serial = trim(out.ssd.serial);
+    out.battery.company = trim(out.battery.company);
+    out.battery.model = trim(out.battery.model);
+    out.battery.serial = trim(out.battery.serial);
     return out;
 }
 
@@ -326,7 +343,7 @@ static bool validBiosVersion(const std::string &v)
     return true;
 }
 
-std::string firstError(const Identity &identity)
+std::string firstError(const Identity &identity, bool advanced, bool hasBattery)
 {
     Identity v = normalized(identity);
     if (!wraith_valid_uuid(v.machineGuid.c_str())) {
@@ -347,23 +364,27 @@ std::string firstError(const Identity &identity)
     if (!validBiosVersion(v.biosVersion)) return "BIOS Version must be 1-16 characters without spaces.";
     if (!wraith_valid_bios_date(v.biosDate.c_str())) return "BIOS Date must look like MM/DD/YYYY.";
     if (!validProcessorId(v.cpu.serial)) return "CPU Serial Number must be the 16 hex character Processor ID.";
-    for (HardwareKind kind : {HardwareKind::Cpu, HardwareKind::Gpu, HardwareKind::Ram, HardwareKind::Ssd}) {
+    for (HardwareKind kind : {HardwareKind::Cpu, HardwareKind::Gpu, HardwareKind::Ram, HardwareKind::Ssd, HardwareKind::Battery}) {
+        if (kind == HardwareKind::Battery && !hasBattery) continue;
         const HardwarePart &part = kind == HardwareKind::Cpu ? v.cpu
                                  : kind == HardwareKind::Gpu ? v.gpu
                                  : kind == HardwareKind::Ram ? v.ram
-                                                             : v.ssd;
+                                 : kind == HardwareKind::Ssd ? v.ssd
+                                                             : v.battery;
         const char *title = hardwareKindTitle(kind);
-        if (!wraith_valid_company(part.company.c_str())) {
-            return std::string(title) + " Company can't be empty (max 47 characters).";
-        }
-        if (!wraith_valid_model(part.model.c_str())) {
-            return std::string(title) + " Model can't be empty (max 63 characters).";
-        }
         if (!wraith_valid_serial(part.serial.c_str())) {
             return std::string(title) + " Serial Number can't be empty or contain spaces (max 32 characters).";
         }
+        if (advanced) {
+            if (!wraith_valid_company(part.company.c_str())) {
+                return std::string(title) + " Company can't be empty (max 47 characters).";
+            }
+            if (!wraith_valid_model(part.model.c_str())) {
+                return std::string(title) + " Model can't be empty (max 63 characters).";
+            }
+        }
     }
-    if (v.ramSizeGB < 8 || v.ramSizeGB > 256) return "RAM Size must be between 8 and 256 GB.";
+    if (advanced && (v.ramSizeGB < 8 || v.ramSizeGB > 256)) return "RAM Size must be between 8 and 256 GB.";
     return "";
 }
 

@@ -70,7 +70,8 @@ enum Glyph {
     G_Slider,
     G_Refresh,
     G_Info,
-    G_Lock
+    G_Lock,
+    G_Battery
 };
 
 /* Draws into an off-screen 32bpp bitmap, scaled for the window DPI. */

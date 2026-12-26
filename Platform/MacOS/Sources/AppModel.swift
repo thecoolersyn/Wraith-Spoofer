@@ -8,6 +8,7 @@ final class AppModel: ObservableObject {
     let dataStore: RobloxDataStore
 
     @Published var realInfo: RealMachineInfo
+    @Published var hasBattery: Bool
     @Published var activeSpoof: ActiveSpoof?
     @Published var draftIdentity: MachineIdentity
     @Published var advancedHardwareEnabled: Bool
@@ -45,6 +46,7 @@ final class AppModel: ObservableObject {
         self.dataStore = RobloxDataStore(home: FileManager.default.homeDirectoryForCurrentUser, backupsDir: paths.backupsDir)
         let real = SystemProbe.readRealInfo()
         self.realInfo = real
+        self.hasBattery = SystemProbe.hasBattery()
 
         let loadedState: PersistedState?
         if let data = try? Data(contentsOf: paths.stateFile),
@@ -264,7 +266,8 @@ final class AppModel: ObservableObject {
         defer { isBusy = false }
 
         let advancedEnabled = advancedHardwareEnabled
-        if let error = IdentityValidator.firstError(for: draftIdentity, advanced: advancedEnabled) {
+        let battery = hasBattery
+        if let error = IdentityValidator.firstError(for: draftIdentity, advanced: advancedEnabled, hasBattery: battery) {
             flow = FlowState(
                 kind: .spoof,
                 title: "Spoofing this Mac",
@@ -278,7 +281,8 @@ final class AppModel: ObservableObject {
 
         let previous = activeSpoof
         let willClean = cleanTraces
-        let totalSteps = (advancedEnabled ? 17 : 12) + (previous != nil ? 1 : 0) + (willClean ? 1 : 0)
+        let baseSteps = 11 + (battery ? 1 : 0) + (advancedEnabled ? (4 + (battery ? 1 : 0)) : 0)
+        let totalSteps = baseSteps + (previous != nil ? 1 : 0) + (willClean ? 1 : 0)
         var completed = 0
 
         flow = FlowState(kind: .spoof, title: "Spoofing this Mac", phase: .running, progress: 0.03, logs: [], errorMessage: nil)
@@ -398,13 +402,15 @@ final class AppModel: ObservableObject {
                 await pace()
             }
 
-            flowBegin("Spoofing Battery Serial Number…")
-            await pace()
-            completed += 1
-            flowDone(detail: hardware.battery.serial, progress: Double(completed) / Double(totalSteps))
-            await pace()
+            if battery {
+                flowBegin("Spoofing Battery Serial Number…")
+                await pace()
+                completed += 1
+                flowDone(detail: hardware.battery.serial, progress: Double(completed) / Double(totalSteps))
+                await pace()
+            }
 
-            if advancedEnabled {
+            if advancedEnabled && battery {
                 flowBegin("Spoofing Battery Company…")
                 await pace()
                 completed += 1
@@ -591,9 +597,11 @@ final class AppModel: ObservableObject {
                 ("WRAITH_CPU_SERIAL", hardware.cpu.serial),
                 ("WRAITH_GPU_SERIAL", hardware.gpu.serial),
                 ("WRAITH_RAM_SERIAL", hardware.ram.serial),
-                ("WRAITH_SSD_SERIAL", hardware.ssd.serial),
-                ("WRAITH_BATTERY_SERIAL", hardware.battery.serial)
+                ("WRAITH_SSD_SERIAL", hardware.ssd.serial)
             ])
+            if hasBattery {
+                pairs.append(("WRAITH_BATTERY_SERIAL", hardware.battery.serial))
+            }
             if advancedHardwareEnabled {
                 let ramBytes = UInt64(max(0, hardware.ramSizeGB)) * 1024 * 1024 * 1024
                 pairs.append(contentsOf: [
@@ -605,10 +613,14 @@ final class AppModel: ObservableObject {
                     ("WRAITH_RAM_MODEL", hardware.ram.model),
                     ("WRAITH_RAM_COMPANY", hardware.ram.company),
                     ("WRAITH_SSD_MODEL", hardware.ssd.model),
-                    ("WRAITH_SSD_COMPANY", hardware.ssd.company),
-                    ("WRAITH_BATTERY_MODEL", hardware.battery.model),
-                    ("WRAITH_BATTERY_COMPANY", hardware.battery.company)
+                    ("WRAITH_SSD_COMPANY", hardware.ssd.company)
                 ])
+                if hasBattery {
+                    pairs.append(contentsOf: [
+                        ("WRAITH_BATTERY_MODEL", hardware.battery.model),
+                        ("WRAITH_BATTERY_COMPANY", hardware.battery.company)
+                    ])
+                }
             }
         }
 

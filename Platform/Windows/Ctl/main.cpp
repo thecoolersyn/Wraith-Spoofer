@@ -1,10 +1,3 @@
-/*
- * wraithctl — command line front end for the Wraith Spoofer engine.
- *
- * Uses the same Core as the app: BYOVD kernel loader (iQVW64.SYS + the
- * manual-mapped WraithPayload.sys), the Real 3.4.4 spoofer phases and the
- * Wraith identity. Used by the test scripts; handy for scripting.
- */
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -203,14 +196,14 @@ static int cmdApply(bool random, bool deep, bool clean)
     }
     state.deepDisk = deep;
     state.cleanTraces = clean;
-    std::string error = catalog::firstError(state.draft);
+    RealMachineInfo real = machineinfo::probe();
+    std::string error = catalog::firstError(state.draft, state.advancedHardwareEnabled, real.hasBattery);
     if (!error.empty()) {
         std::printf("draft identity invalid: %s\n", error.c_str());
         return 1;
     }
     std::printf("Applying identity\n");
     printIdentity(state.draft);
-    RealMachineInfo real = machineinfo::probe();
     ConsoleLogger log;
     FlowOutcome outcome = flow::spoof(&state, real, &log);
     if (!outcome.ok) {
@@ -252,7 +245,7 @@ static int cmdVerify(bool json)
     std::vector<std::string> lines;
     bool allMatch = false;
     int mismatches = 0;
-    flow::verify(state.activeIdentity, real, &lines, &allMatch, &mismatches);
+    flow::verify(state.activeIdentity, real, &lines, &allMatch, &mismatches, state.advancedHardwareEnabled);
     if (json) {
         std::printf("{\"active\": true, \"allMatch\": %s, \"mismatches\": %d}\n", allMatch ? "true" : "false", mismatches);
     } else {

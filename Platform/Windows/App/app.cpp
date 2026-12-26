@@ -38,6 +38,9 @@ std::wstring fieldValue(const Identity &id, int field)
     case CF_SSD_COMPANY: return toW(id.ssd.company);
     case CF_SSD_MODEL: return toW(id.ssd.model);
     case CF_SSD_SERIAL: return toW(id.ssd.serial);
+    case CF_BATTERY_COMPANY: return toW(id.battery.company);
+    case CF_BATTERY_MODEL: return toW(id.battery.model);
+    case CF_BATTERY_SERIAL: return toW(id.battery.serial);
     default: return L"";
     }
 }
@@ -48,6 +51,7 @@ static HardwarePart *partFor(Identity &id, int field)
     if (field >= CF_GPU_COMPANY && field <= CF_GPU_SERIAL) return &id.gpu;
     if (field >= CF_RAM_COMPANY && field <= CF_RAM_SERIAL) return &id.ram;
     if (field >= CF_SSD_COMPANY && field <= CF_SSD_SERIAL) return &id.ssd;
+    if (field >= CF_BATTERY_COMPANY && field <= CF_BATTERY_SERIAL) return &id.battery;
     return nullptr;
 }
 
@@ -78,6 +82,7 @@ void setFieldValue(Identity &id, int field, const std::wstring &value)
     else if (field >= CF_GPU_COMPANY && field <= CF_GPU_SERIAL) offset = field - CF_GPU_COMPANY;
     else if (field >= CF_RAM_COMPANY && field <= CF_RAM_SERIAL) offset = field - CF_RAM_COMPANY;
     else if (field >= CF_SSD_COMPANY && field <= CF_SSD_SERIAL) offset = field - CF_SSD_COMPANY;
+    else if (field >= CF_BATTERY_COMPANY && field <= CF_BATTERY_SERIAL) offset = field - CF_BATTERY_COMPANY;
     if (offset == 0) part->company = v;
     else if (offset == 1) part->model = v;
     else if (offset == 2) part->serial = v;
@@ -97,6 +102,7 @@ bool fieldRerollable(int field)
     case CF_GPU_SERIAL:
     case CF_RAM_SERIAL:
     case CF_SSD_SERIAL:
+    case CF_BATTERY_SERIAL:
         return true;
     default:
         return false;
@@ -275,7 +281,7 @@ void AppModel::handleWorkerResult(WorkerResult &r)
 void AppModel::beginSpoof()
 {
     if (busy) return;
-    std::string err = catalog::firstError(state.draft);
+    std::string err = catalog::firstError(state.draft, state.advancedHardwareEnabled, realInfo.hasBattery);
     if (!err.empty()) {
         hasFlow = true;
         flow = FlowState();
@@ -485,6 +491,7 @@ void AppModel::removeAccount(long long id)
 void AppModel::openCustomize()
 {
     editIdentity = catalog::normalized(state.draft);
+    editAdvancedEnabled = state.advancedHardwareEnabled;
     editingField = -1;
     editBuffer.clear();
     dialog = 1;
@@ -509,7 +516,7 @@ void AppModel::closeCustomize(bool save)
         return;
     }
     Identity normalized = catalog::normalized(editIdentity);
-    std::string err = catalog::firstError(normalized);
+    std::string err = catalog::firstError(normalized, editAdvancedEnabled, realInfo.hasBattery);
     if (!err.empty()) {
         setBanner(2, toW(err));
         dirty = true;
@@ -518,6 +525,7 @@ void AppModel::closeCustomize(bool save)
     normalized.id = state.draft.id;
     normalized.createdAt = state.draft.createdAt;
     state.draft = normalized;
+    state.advancedHardwareEnabled = editAdvancedEnabled;
     state::save(state);
     dialog = 0;
     if (state.active) {

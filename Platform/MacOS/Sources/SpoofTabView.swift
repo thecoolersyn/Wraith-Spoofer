@@ -53,6 +53,7 @@ struct SpoofTabView: View {
 
     private func valueItems(identity: MachineIdentity, interface: String, advanced: Bool) -> [SpoofValueItem] {
         let hardware = identity.hardware
+        let battery = model.hasBattery
         let base: [SpoofValueItem] = [
             SpoofValueItem(
                 id: "mac",
@@ -92,7 +93,7 @@ struct SpoofTabView: View {
         ]
 
         if !advanced {
-            return base + [
+            var items = base + [
                 SpoofValueItem(
                     id: "cpu-serial",
                     icon: "cpu",
@@ -120,20 +121,23 @@ struct SpoofTabView: View {
                     label: "SSD Serial Number",
                     value: hardware.ssd.serial,
                     help: "Company: \(hardware.ssd.company) · Model: \(hardware.ssd.model)"
-                ),
-                SpoofValueItem(
+                )
+            ]
+            if battery {
+                items.append(SpoofValueItem(
                     id: "battery-serial",
                     icon: "battery.75",
                     label: "Battery Serial Number",
                     value: hardware.battery.serial,
                     help: "Company: \(hardware.battery.company) · Model: \(hardware.battery.model)"
-                )
-            ]
+                ))
+            }
+            return items
         }
 
         let cpuBrand = HardwareCatalog.brandString(company: hardware.cpu.company, model: hardware.cpu.model)
         let gpuBrand = HardwareCatalog.brandString(company: hardware.gpu.company, model: hardware.gpu.model)
-        return base + [
+        var items = base + [
             SpoofValueItem(
                 id: "cpu",
                 icon: "cpu",
@@ -175,22 +179,27 @@ struct SpoofTabView: View {
                 label: "SSD Company",
                 value: "\(hardware.ssd.company) · \(hardware.ssd.model)",
                 help: "Serial: \(hardware.ssd.serial)"
-            ),
-            SpoofValueItem(
-                id: "battery-serial",
-                icon: "battery.75",
-                label: "Battery Serial Number",
-                value: hardware.battery.serial,
-                help: "Company: \(hardware.battery.company) · Model: \(hardware.battery.model)"
-            ),
-            SpoofValueItem(
-                id: "battery-company",
-                icon: "building.2",
-                label: "Battery Company",
-                value: "\(hardware.battery.company) · \(hardware.battery.model)",
-                help: "Serial: \(hardware.battery.serial)"
             )
         ]
+        if battery {
+            items.append(contentsOf: [
+                SpoofValueItem(
+                    id: "battery-serial",
+                    icon: "battery.75",
+                    label: "Battery Serial Number",
+                    value: hardware.battery.serial,
+                    help: "Company: \(hardware.battery.company) · Model: \(hardware.battery.model)"
+                ),
+                SpoofValueItem(
+                    id: "battery-company",
+                    icon: "building.2",
+                    label: "Battery Company",
+                    value: "\(hardware.battery.company) · \(hardware.battery.model)",
+                    help: "Serial: \(hardware.battery.serial)"
+                )
+            ])
+        }
+        return items
     }
 
     private var valuesCard: some View {

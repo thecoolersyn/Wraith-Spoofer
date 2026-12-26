@@ -1,17 +1,3 @@
-/*
- * Wraith Spoofer for Windows — network adapter MAC spoofing (kernel side).
- *
- * Approach from EASY-HWID-SPOOFER: walk ndis.sys' global filter block list,
- * find the filter instance name of each miniport ("\Device\{GUID}"), resolve
- * the miniport driver object and hook its IRP_MJ_DEVICE_CONTROL dispatch so
- * IOCTL_NDIS_QUERY_GLOBAL_STATS for the permanent/current MAC address answers
- * with the spoofed address. The nsiproxy driver is hooked as well so the ARP
- * cache (which still holds the real MACs) is emptied when the spoof is live.
- *
- * Every pointer taken out of ndis structures is read with MmCopyMemory
- * (WraithReadVirtual) so a stale or shifted pointer fails the read instead of
- * bugchecking; the walk is capped and only 6-byte MAC fields are written.
- */
 #include "wraith_driver.h"
 
 /* 40 8A F0 48 8B 05 ?? ?? ?? ??  -> references ndis!ndisGlobalFilterList */

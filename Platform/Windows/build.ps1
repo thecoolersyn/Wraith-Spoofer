@@ -172,7 +172,6 @@ if (-not $SkipDriver) {
 }
 
 # Payload inputs the app loads at runtime: the vulnerable driver and the
-# optional Real 3.4.4 fallback driver.
 $driversSrc = Join-Path $root "Resources\drivers"
 $driversDst = Join-Path $bin "drivers"
 New-Item -ItemType Directory -Force -Path $driversDst | Out-Null

@@ -196,9 +196,22 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
         state->draft = catalog::reroll(catalog::normalized(state->draft));
     }
     const Identity id = catalog::normalized(state->draft);
+    const bool advanced = state->advancedHardwareEnabled;
+    const bool hasBattery = real.hasBattery;
     const bool clean = state->cleanTraces;
     const bool deep = state->deepDisk;
     std::string error;
+
+    Identity apply = id;
+    if (!advanced) {
+        if (!real.cpuManufacturer.empty()) apply.cpu.company = real.cpuManufacturer;
+        if (!real.cpuName.empty()) apply.cpu.model = real.cpuName;
+        if (!real.gpuName.empty()) apply.gpu.model = real.gpuName;
+        if (!real.ramManufacturer.empty()) apply.ram.company = real.ramManufacturer;
+        if (!real.ramPart.empty()) apply.ram.model = real.ramPart;
+        if (real.ramGB > 0) apply.ramSizeGB = real.ramGB;
+        if (!real.disks.empty() && !real.disks[0].model.empty()) apply.ssd.model = real.disks[0].model;
+    }
 
     auto fail = [&](const std::string &message) {
         outcome.ok = false;
@@ -210,7 +223,8 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
         return outcome;
     };
 
-    int total = 20 + (wasActive ? 1 : 0) + (clean ? 1 : 0);
+    int total = 17 + (advanced ? 4 : 0) + (hasBattery ? 1 : 0) + (advanced && hasBattery ? 1 : 0) +
+                (wasActive ? 1 : 0) + (clean ? 1 : 0);
     int completed = 0;
     auto step = [&]() {
         completed++;
@@ -263,7 +277,7 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
     if (!loader.open(byovd::defaultVulnerableDriverPath(), &error)) return fail(error);
     {
         unsigned applied = 0, unsupported = 0, failed = 0;
-        wraith_config kc = sysspoof::buildKernelConfig(id, real, deep);
+        wraith_config kc = sysspoof::buildKernelConfig(apply, real, deep);
 
         /* 4 — Machine GUID (registry) */
         begin("Spoofing Machine GUID…");
@@ -281,7 +295,7 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
             if (byovd::readWholeFile(byovd::defaultPayloadPath(), &image)) {
                 realDriver = false;
             } else if (byovd::readWholeFile(byovd::defaultRealDriverPath(), &image)) {
-                realDriver = true; /* Real 3.4.4's own HyperionSpoofer-Driver.sys */
+                realDriver = true;
             } else {
                 loader.close();
                 return fail("WraithPayload.sys is missing next to the executable (build.ps1 builds it).");
@@ -332,7 +346,6 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
         state->kernelApplied = applied;
         done(bitNote(applied, WRAITH_T_SMBIOS_SYSTEM, id.serialNumber, "SMBIOS type 1 unavailable on this build"));
 
-        /* 6 — MAC address: real spoofer's spoofMac (NetworkAddress on every adapter) */
         begin("Spoofing MAC Address…");
         if (!sysspoof::writeNicAddress(id.macAddress, real, &state->original.nicAddresses, &error)) {
             if (!(applied & WRAITH_T_NIC_HOOK)) return fail(error);
@@ -356,45 +369,52 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
         begin("Spoofing System Model…");
         done(bitNote(applied, WRAITH_T_SMBIOS_SYSTEM, id.systemModel, "unsupported on this build"));
 
-        /* 9 — CPU model */
-        begin("Spoofing CPU Model…");
-        if (!sysspoof::writeCpuName(catalog::brandString(id.cpu.company, id.cpu.model), &error)) return fail(error);
-        done(catalog::brandString(id.cpu.company, id.cpu.model));
+        if (advanced) {
+            begin("Spoofing CPU Model…");
+            if (!sysspoof::writeCpuName(catalog::brandString(id.cpu.company, id.cpu.model), &error)) return fail(error);
+            done(catalog::brandString(id.cpu.company, id.cpu.model));
+        }
 
-        /* 10 — CPU serial */
         begin("Spoofing CPU Serial Number…");
         done(bitNote(applied, WRAITH_T_SMBIOS_CPU, id.cpu.serial, "unsupported on this build"));
 
-        /* 11 — GPU model */
-        begin("Spoofing GPU Model…");
-        if (!sysspoof::writeGpuName(catalog::brandString(id.gpu.company, id.gpu.model), nullptr, &error)) {
-            done(catalog::brandString(id.gpu.company, id.gpu.model) + " · no display adapter key");
-        } else {
-            done(catalog::brandString(id.gpu.company, id.gpu.model));
+        if (advanced) {
+            begin("Spoofing GPU Model…");
+            if (!sysspoof::writeGpuName(catalog::brandString(id.gpu.company, id.gpu.model), nullptr, &error)) {
+                done(catalog::brandString(id.gpu.company, id.gpu.model) + " · no display adapter key");
+            } else {
+                done(catalog::brandString(id.gpu.company, id.gpu.model));
+            }
         }
 
-        /* 12 — GPU serial (decorative identity field) */
         begin("Spoofing GPU Serial Number…");
         done(id.gpu.serial);
 
-        /* 13/14 — RAM */
         begin("Spoofing RAM Serial Number…");
         done(bitNote(applied, WRAITH_T_SMBIOS_RAM, id.ram.serial, "unsupported on this build"));
-        begin("Spoofing RAM Company…");
-        {
+        if (advanced) {
+            begin("Spoofing RAM Company…");
             std::string detail = id.ram.company + " · " + id.ram.model + " · " + std::to_string(id.ramSizeGB) + " GB";
             if (!(applied & WRAITH_T_SMBIOS_RAM)) detail += " · unsupported on this build";
             done(detail);
         }
 
-        /* 15/16 — SSD (disk hook) */
         begin("Spoofing SSD Serial Number…");
         done(bitNote(applied, WRAITH_T_DISK_HOOK, id.ssd.serial, "unsupported on this build"));
-        begin("Spoofing SSD Company…");
-        {
+        if (advanced) {
+            begin("Spoofing SSD Company…");
             std::string detail = id.ssd.company + " · " + id.ssd.model;
             if (!(applied & WRAITH_T_DISK_HOOK)) detail += " · unsupported on this build";
             done(detail);
+        }
+
+        if (hasBattery) {
+            begin("Spoofing Battery Serial Number…");
+            done(id.battery.serial);
+            if (advanced) {
+                begin("Spoofing Battery Company…");
+                done(id.battery.company + " · " + id.battery.model);
+            }
         }
 
         /* 17/18 — board + BIOS */
@@ -409,7 +429,6 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
 
         /* 19 — Win32_Processor.Name reads the registry value; both are set. */
 
-        /* 20 — Real phase "monitor": randomize the cached monitor EDID */
         begin("Spoofing Monitor Identity…");
         {
             std::wstring wdetail;
@@ -417,7 +436,6 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
             done(edidOk ? paths::narrow(wdetail) : std::string("no display EDID present"));
         }
 
-        /* Real phase "registry": delete the Hyperion SystemReg marker */
         begin("Removing Hyperion registry marker…");
         {
             std::wstring wdetail;
@@ -425,7 +443,6 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
             done(wdetail.empty() ? std::string("system registry id reset") : paths::narrow(wdetail));
         }
 
-        /* Real phase "unban": NTUSER.DAT ownership + DACL */
         begin("Resetting user hive ownership…");
         {
             std::wstring wdetail;
@@ -436,20 +453,24 @@ FlowOutcome spoof(State *state, const RealMachineInfo &real, FlowLogger *log)
             }
         }
 
-        /* Real phase "wmi" (+ winmgmt restart so WMI re-reads the SMBIOS) */
         begin("Rewriting WMI serials…");
         {
             bool wmiRestarted = realphases::restartWmiService();
             std::wstring wdetail;
             bool wmiOk = realphases::spoofWmi(id, &wdetail);
             std::string detail = wmiOk ? "WMI UUID and RAM serial rewritten" : "WMI rewrite skipped";
+            if (hasBattery) {
+                std::wstring batteryDetail;
+                bool batteryOk = realphases::spoofBatteryWmi(id.battery.serial, id.battery.company, id.battery.model,
+                                                             advanced, &batteryDetail);
+                detail += batteryOk ? " · battery rewritten" : " · battery rewrite skipped";
+            }
             if (!wmiRestarted) detail += " · WMI service restart failed";
             done(detail);
         }
     }
 
-    /* Real phase "cleaner": Roblox / Bloxstrap / Fishstrap leftovers */
-    std::string backupName;
+        std::string backupName;
     if (clean) {
         begin("Cleaning Roblox traces…");
         roblox::TracesResult tr = roblox::backupAndClearTraces();
@@ -571,7 +592,7 @@ FlowOutcome revert(State *state, FlowLogger *log)
 }
 
 void verify(const Identity &identity, const RealMachineInfo &real, std::vector<std::string> *lines, bool *allMatch,
-            int *mismatchCount)
+            int *mismatchCount, bool advanced)
 {
     const Identity id = catalog::normalized(identity);
     int mismatches = 0;
@@ -593,15 +614,18 @@ void verify(const Identity &identity, const RealMachineInfo &real, std::vector<s
     check("Serial Number", slotMatch(real.systemSerial, id.serialNumber), real.systemSerial, id.serialNumber);
     check("Board Serial", slotMatch(real.boardSerial, id.boardSerial), real.boardSerial, id.boardSerial);
     check("BIOS Version", slotMatch(real.biosVersion, id.biosVersion), real.biosVersion, id.biosVersion);
-    check("CPU Model", slotMatch(real.cpuName, id.cpu.model) ||
-                           slotMatch(real.cpuName, catalog::brandString(id.cpu.company, id.cpu.model)),
-          real.cpuName, id.cpu.model);
+    if (advanced) {
+        check("CPU Model", slotMatch(real.cpuName, id.cpu.model) ||
+                               slotMatch(real.cpuName, catalog::brandString(id.cpu.company, id.cpu.model)),
+              real.cpuName, id.cpu.model);
+    }
     check("CPU Serial", equalNoCase(real.cpuId, id.cpu.serial), real.cpuId, id.cpu.serial);
     check("RAM Serial", slotMatch(real.ramSerial, id.ram.serial), real.ramSerial, id.ram.serial);
-    check("RAM Company", slotMatch(real.ramManufacturer, id.ram.company), real.ramManufacturer, id.ram.company);
-    {
+    if (advanced) {
+        check("RAM Company", slotMatch(real.ramManufacturer, id.ram.company), real.ramManufacturer, id.ram.company);
         std::string gpuWanted = catalog::brandString(id.gpu.company, id.gpu.model);
-        check("GPU Model", slotMatch(real.gpuName, gpuWanted) || slotMatch(real.gpuName, id.gpu.model), real.gpuName, gpuWanted);
+        check("GPU Model", slotMatch(real.gpuName, gpuWanted) || slotMatch(real.gpuName, id.gpu.model), real.gpuName,
+              gpuWanted);
     }
     {
         bool macOk = equalNoCase(real.primaryMac, id.macAddress);

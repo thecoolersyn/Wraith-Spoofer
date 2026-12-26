@@ -1,32 +1,3 @@
-/*
- * WraithSpoofer.dylib
- *
- * Injected into RobloxPlayer with DYLD_INSERT_LIBRARIES. It rebinds the
- * handful of libc/IOKit/sysctl imports in the main executable that Roblox uses
- * to identify the machine, and returns the identity supplied by the Wraith
- * Spoofer app. The real hardware, drivers and system-wide settings are never
- * touched.
- *
- * Configuration comes from the environment:
- *   WRAITH_UUID             spoofed IOPlatformUUID (36-char UUID)
- *   WRAITH_SERIAL           spoofed IOPlatformSerialNumber
- *   WRAITH_MODEL            spoofed hw.model (for example Mac15,6)
- *   WRAITH_MAC              spoofed MAC for the primary interface (aa:bb:cc:dd:ee:ff)
- *   WRAITH_IF               primary interface name (default en0)
- *   WRAITH_HOSTNAME         spoofed hostname
- *   WRAITH_CPU_MODEL        spoofed machdep.cpu.brand_string (brand + model)
- *   WRAITH_GPU_MODEL        spoofed Metal device name (see WraithHardware.m)
- *   WRAITH_RAM_BYTES        spoofed hw.memsize in bytes (see WraithHardware.m too)
- *   WRAITH_SSD_MODEL        spoofed SSD product name
- *   WRAITH_SSD_COMPANY      spoofed SSD vendor name
- *   WRAITH_SSD_SERIAL       spoofed SSD serial number
- *   WRAITH_BATTERY_MODEL    spoofed battery model / device name
- *   WRAITH_BATTERY_COMPANY  spoofed battery manufacturer
- *   WRAITH_BATTERY_SERIAL   spoofed battery serial number
- *   WRAITH_ID               identity id, written to the session file
- *   WRAITH_LOG              file to append verification events to
- *   WRAITH_SESSION          file to write the active session record to
- */
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>

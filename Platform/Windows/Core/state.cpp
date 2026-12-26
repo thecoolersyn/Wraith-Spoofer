@@ -48,6 +48,7 @@ static Json identityToJson(const Identity &id)
     hw.set("gpu", partToJson(id.gpu));
     hw.set("ram", partToJson(id.ram));
     hw.set("ssd", partToJson(id.ssd));
+    hw.set("battery", partToJson(id.battery));
     hw.set("ramSizeGB", id.ramSizeGB);
     o.set("hardware", hw);
     return o;
@@ -73,6 +74,7 @@ static Identity identityFromJson(const Json &o, const Identity &fallback)
         id.gpu = partFromJson(hw.get("gpu"), id.gpu);
         id.ram = partFromJson(hw.get("ram"), id.ram);
         id.ssd = partFromJson(hw.get("ssd"), id.ssd);
+        id.battery = partFromJson(hw.get("battery"), id.battery);
         long long sz = hw.getInt("ramSizeGB", id.ramSizeGB);
         if (sz >= 8 && sz <= 256) id.ramSizeGB = (int)sz;
     }
@@ -192,6 +194,7 @@ bool load(State *out)
     out->bootId = root.getString("bootId");
     out->cleanTraces = root.getBool("cleanTraces", false);
     out->deepDisk = root.getBool("deepDisk", false);
+    out->advancedHardwareEnabled = root.getBool("advancedHardwareEnabled", false);
     out->activeCleanedTraces = root.getBool("activeCleanedTraces", false);
     out->tracesBackupName = root.getString("tracesBackupName");
     if (root.has("draftIdentity")) out->draft = identityFromJson(root.get("draftIdentity"), fresh);
@@ -227,6 +230,7 @@ bool save(const State &s)
     root.set("bootId", s.bootId);
     root.set("cleanTraces", s.cleanTraces);
     root.set("deepDisk", s.deepDisk);
+    root.set("advancedHardwareEnabled", s.advancedHardwareEnabled);
     root.set("activeCleanedTraces", s.activeCleanedTraces);
     root.set("tracesBackupName", s.tracesBackupName);
     root.set("draftIdentity", identityToJson(s.draft));
