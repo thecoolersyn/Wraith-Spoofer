@@ -20,7 +20,8 @@ namespace roblox {
 
 static bool isRobloxImage(const wchar_t *name)
 {
-    return _wcsicmp(name, L"RobloxPlayerBeta.exe") == 0 || _wcsicmp(name, L"RobloxPlayerLauncher.exe") == 0;
+    return _wcsicmp(name, L"RobloxPlayerBeta.exe") == 0 || _wcsicmp(name, L"RobloxPlayerLauncher.exe") == 0 ||
+           _wcsicmp(name, L"RobloxCrashHandler.exe") == 0;
 }
 
 std::vector<unsigned long> pids()
@@ -88,6 +89,9 @@ static bool findNewestPlayer(std::wstring *exeOut)
 
 bool launch(std::string *error)
 {
+    /* Always force-close any running Roblox first so the launch starts clean
+       instead of focusing a background/tray player. */
+    if (isRunning() && !terminateAll(error)) return false;
     std::wstring exe;
     if (!findNewestPlayer(&exe)) {
         /* fall back to the roblox-player protocol handler */

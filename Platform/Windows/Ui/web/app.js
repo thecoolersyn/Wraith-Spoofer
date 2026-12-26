@@ -62,6 +62,7 @@ let cust = null;          // customize dialog state
 let settingsState = { open: false, probeText: '', probing: false };
 let cookieState = { open: false, busy: false, message: '', tone: '' };
 let confirmOpen = false;
+let launchPickerOpen = false;
 let hold = null;          // { mode, btn, start, raf, progress }
 let bannerTimer = null;
 const avatarUrls = new Map();
@@ -268,7 +269,7 @@ function renderStateCard() {
         </div>
       </div>
     </div>`;
-    $('#btn-launch-spoofed').addEventListener('click', () => launchRoblox(0));
+    $('#btn-launch-spoofed').addEventListener('click', () => requestSpoofedLaunch());
   }
 }
 
@@ -471,10 +472,86 @@ function renderAccounts() {
   }));
 }
 
+function requestSpoofedLaunch() {
+  if (!snap || busy) return;
+  if (!snap.accounts || snap.accounts.length === 0) {
+    launchRoblox(0);
+  } else {
+    launchPickerOpen = true;
+    renderLaunchPicker();
+  }
+}
+
+function closeLaunchPicker() {
+  launchPickerOpen = false;
+  const host = $('#overlay-launch');
+  if (!host) return;
+  host.classList.add('hidden');
+  host.innerHTML = '';
+}
+
+function renderLaunchPicker() {
+  const host = $('#overlay-launch');
+  if (!host) return;
+  if (!launchPickerOpen) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    return;
+  }
+  host.classList.remove('hidden');
+  const accounts = (snap && snap.accounts) || [];
+  const list = accounts.length === 0
+    ? `<div class="launch-empty">
+        <span class="nav-ic">${svg('people')}</span>
+        <div>
+          <div class="launch-empty-title">No saved accounts</div>
+          <div class="launch-empty-text">Add one from the Accounts tab, or launch without an account.</div>
+        </div>
+      </div>`
+    : accounts.map(acc => `<button class="launch-account" data-launch-account="${acc.id}">
+        ${avatarHTML(acc)}
+        <span class="launch-account-info">
+          <span class="launch-account-name">${esc(acc.displayName || acc.username)}</span>
+          <span class="launch-account-user">@${esc(acc.username)}</span>
+        </span>
+        <span class="nav-ic">${svg('play')}</span>
+      </button>`).join('');
+  host.innerHTML = `<div class="modal launch-modal">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">Launch Roblox as</div>
+        <div class="modal-sub">${snap && snap.active ? 'Pick an account to open Roblox with, or launch without one. Your spoof stays active.' : 'Pick an account to open Roblox with, or launch without one.'}</div>
+      </div>
+      <button class="icon-btn modal-close" id="launch-x"><span class="nav-ic">${svg('x')}</span></button>
+    </div>
+    <div class="launch-body">
+      <div class="launch-list">${list}</div>
+      <div class="launch-actions">
+        <button class="btn" id="launch-none"><span class="nav-ic">${svg('play')}</span><span>Launch without an account</span></button>
+        <span class="spacer"></span>
+        <button class="btn" id="launch-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>`;
+  loadAvatars();
+  $('#launch-x').addEventListener('click', closeLaunchPicker);
+  $('#launch-cancel').addEventListener('click', closeLaunchPicker);
+  $('#launch-none').addEventListener('click', () => {
+    closeLaunchPicker();
+    launchRoblox(0);
+  });
+  $$('[data-launch-account]', host).forEach(btn => btn.addEventListener('click', () => {
+    const id = Number(btn.dataset.launchAccount);
+    closeLaunchPicker();
+    launchRoblox(id);
+  }));
+}
+
 async function launchRoblox(accountId) {
   if (busy) return;
+  const id = Number(accountId) || 0;
   try {
-    const res = await invoke('launch_roblox', { accountId: Number(accountId) || 0 });
+    const res = await invoke('launch_roblox', { accountId: id });
     if (!res.ok) {
       showBanner('error', res.error || 'Could not launch Roblox.');
       return;
@@ -485,10 +562,12 @@ async function launchRoblox(accountId) {
     }
     snap = await invoke('snapshot');
     renderAll();
+    const acc = snap.accounts.find(a => a.id === id);
+    const who = acc ? (acc.displayName || acc.username) : '';
     if (snap.active) {
-      showBanner('success', 'Roblox opened — home screen with your spoofed identity.');
+      showBanner('success', acc ? `Roblox opened as ${who} — home screen with your spoofed identity.` : 'Roblox opened — home screen with your spoofed identity.');
     } else {
-      showBanner('info', 'Roblox opened. Start a spoof first to launch with a new identity.');
+      showBanner('info', acc ? `Roblox opened as ${who}. Start a spoof first to launch with a new identity.` : 'Roblox opened. Start a spoof first to launch with a new identity.');
     }
   } catch (e) {
     showBanner('error', 'Could not launch Roblox: ' + e);
@@ -631,7 +710,7 @@ function renderFlowOverlay() {
         <button class="btn" id="flow-finish">Finish</button>
       </div>
     </div>`;
-    $('#flow-launch').addEventListener('click', () => launchRoblox(0));
+    $('#flow-launch').addEventListener('click', () => requestSpoofedLaunch());
     $('#flow-finish').addEventListener('click', () => {
       flow = null;
       renderFlowOverlay();
@@ -935,7 +1014,7 @@ function renderSettings() {
       </div>
       ${probeHtml}
     </div>
-    <div class="settings-footer">Wraith Spoofer 1.2.1 · data folder: ${esc(snap.dataFolder || '')}</div>
+    <div class="settings-footer">Wraith Spoofer 1.2.5 · data folder: ${esc(snap.dataFolder || '')}</div>
   </div>`;
 
   $('#set-x').addEventListener('click', closeSettings);
@@ -1097,7 +1176,8 @@ function bindGlobals() {
   });
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
-    if (cookieState.open && !cookieState.busy) closeCookieDialog();
+    if (launchPickerOpen) closeLaunchPicker();
+    else if (cookieState.open && !cookieState.busy) closeCookieDialog();
     else if (cust) closeCustomize();
     else if (settingsState.open) closeSettings();
     else if (confirmOpen) { confirmOpen = false; renderConfirm(); }

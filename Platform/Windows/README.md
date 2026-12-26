@@ -9,7 +9,10 @@ The Windows side of Wraith Spoofer: a **real** HWID spoofer — a vulnerable-dri
   "I know that a hard restart will revert every changes" checkbox, the 3-second
   **Start Spoof** hold button, the flow overlay with one log line per value,
   the **Spoof successful / Launch Roblox now?** panel, **Already Spoofed** +
-  re-spoof confirmation, **Revert**, and **Clean Roblox traces**.
+  re-spoof confirmation, **Revert**, and **Clean Roblox traces**. Every launch
+  force-closes any running Roblox process first, and **Launch Roblox** from the
+  success panel or Already Spoofed card opens a **Launch Roblox as** picker
+  with the saved accounts (or launch without an account).
   **Enable Advanced Settings** is off by default: the basic spoof changes the
   machine identity and serial numbers only, while turning it on unlocks
   CPU/GPU/RAM/SSD/battery company, model and size editing (hover the **(?)** for
@@ -73,7 +76,7 @@ Platform/Windows/
 │   ├── capi.h / capi.cpp         C ABI for the Tauri UI: JSON snapshot, flows, accounts, probe
 │   └── flow.*                    the spoof / revert flows, boot check, verification
 ├── Ui/                           WraithSpoofer.exe — Tauri 2 (Rust) + WebView2 UI
-│   ├── Cargo.toml / Cargo.lock   tauri 2 + serde_json app crate (version 1.2.1)
+│   ├── Cargo.toml / Cargo.lock   tauri 2 + serde_json app crate (version 1.2.5)
 │   ├── build.rs                  links libwraithcore.a, embeds icon/manifest/version via tauri-build
 │   ├── tauri.conf.json           window 900x660, identifier, asset dir web/
 │   ├── capabilities/default.json window permissions
@@ -285,7 +288,7 @@ Outputs in `build\bin\`:
 | File | What it is |
 |---|---|
 | `WraithPayload.sys` | manual-map kernel payload (unsigned, no CRT, relocatable; mapped by the loader) |
-| `WraithSpoofer.exe` | Tauri 2 (Rust) + WebView2 GUI app — icon, version 1.2.1 and the `requireAdministrator` manifest embedded by `tauri-build`; crisp DirectWrite text and inline SVG icons |
+| `WraithSpoofer.exe` | Tauri 2 (Rust) + WebView2 GUI app — icon, version 1.2.5 and the `requireAdministrator` manifest embedded by `tauri-build`; crisp DirectWrite text and inline SVG icons |
 | `wraithctl.exe` | command-line front end / test driver |
 | `drivers\iQVW64.SYS` | BYOVD loader driver (copied from `Resources\drivers`) |
 | `drivers\HyperionSpoofer-Driver.sys` | Real 3.4.4 fallback driver (copied from `Resources\drivers`) |
@@ -518,7 +521,8 @@ serials are only restored by a restart.
 - Account **Launch Roblox** opens the Roblox player (with the spoof active,
   system-wide); Windows Roblox keeps its own signed-in session, so the cookie
   is stored for validation/avatar and the launch itself is not a cookie
-  injection like the macOS dylib does.
+  injection like the macOS dylib does. The post-spoof account picker shows the
+  saved accounts and records the selected account's last-launched time.
 - Hardware identifiers are all the spoofer touches. Kernel drivers and HWID
   changes can violate the terms of service of games and platforms. Use it on
   hardware you own.
@@ -536,7 +540,7 @@ serials are only restored by a restart.
 - `./build.sh` — all six payload sources compile to x64 COFF objects with
   `-Wall -Wextra`; all Core/Ctl sources compile; `wraithctl.exe` (console) and
   the Tauri UI `WraithSpoofer.exe` (GUI subsystem, PE32+ x86-64) link with the
-  C++ core; the manifest (`requireAdministrator`), icon and version 1.2.1 are
+  C++ core; the manifest (`requireAdministrator`), icon and version 1.2.5 are
   embedded; `WebView2Loader.dll` and the signed drivers are copied next to it.
 - The Tauri frontend was exercised in a desktop browser harness with mocked
   IPC at the 900x660 window size (spoof/customize/accounts/settings dialogs,
