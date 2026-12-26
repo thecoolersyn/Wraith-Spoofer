@@ -973,6 +973,9 @@ bool applyRelocations(const PeInfo &pe, std::vector<uint8_t> &local, int64_t del
 
 constexpr uint64_t kDefaultSecurityCookie = 0x00000002B992DDFA232ULL;
 
+/* MSVC's x64 __security_check_cookie rotates the cookie left by 16 and
+   fast-fails unless the top 16 bits are zero (the cookie is a 48-bit value),
+   and it rejects the linker default. */
 uint64_t freshSecurityCookie()
 {
     uint8_t bytes[8];
@@ -980,7 +983,11 @@ uint64_t freshSecurityCookie()
     uint64_t value = 0;
     std::memcpy(&value, bytes, sizeof(value));
     value ^= ((uint64_t)GetCurrentProcessId() << 32) ^ (uint64_t)GetCurrentThreadId() ^ GetTickCount64();
-    if (value == 0 || value == kDefaultSecurityCookie) value ^= 0x9E3779B97F4A7C15ULL;
+    value &= 0x0000FFFFFFFFFFFFULL;
+    if (value == 0 || value == kDefaultSecurityCookie) {
+        value = (value ^ 0x00002B99A5C3D1E7ULL) & 0x0000FFFFFFFFFFFFULL;
+        if (value == 0 || value == kDefaultSecurityCookie) value ^= 0xA5ULL;
+    }
     return value;
 }
 
