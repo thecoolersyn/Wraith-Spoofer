@@ -197,4 +197,51 @@ enum SystemProbe {
         process.waitUntilExit()
         return String(data: data, encoding: .utf8)
     }
+
+    struct CommandResult {
+        let status: Int32
+        let output: String
+        let error: String
+    }
+
+    static func runCommandResult(_ executable: String, _ arguments: [String]) -> CommandResult? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        process.standardOutput = outPipe
+        process.standardError = errPipe
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return CommandResult(status: process.terminationStatus,
+                             output: String(data: outData, encoding: .utf8) ?? "",
+                             error: String(data: errData, encoding: .utf8) ?? "")
+    }
+
+    /// dyld ignores DYLD_INSERT_LIBRARIES in a hardened-runtime app unless the
+    /// main executable carries these, and it refuses an ad-hoc dylib unless
+    /// library validation is relaxed.
+    static let robloxInjectionEntitlements = [
+        "com.apple.security.cs.allow-dyld-environment-variables",
+        "com.apple.security.cs.disable-library-validation"
+    ]
+
+    static func robloxEntitlementsText(_ appURL: URL) -> String {
+        guard let result = runCommandResult("/usr/bin/codesign", ["-d", "--entitlements", ":-", appURL.path]) else {
+            return ""
+        }
+        return result.output + "\n" + result.error
+    }
+
+    static func robloxHasInjectionEntitlements(_ appURL: URL) -> Bool {
+        let text = robloxEntitlementsText(appURL)
+        return robloxInjectionEntitlements.allSatisfy { text.contains($0) }
+    }
 }

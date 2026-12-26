@@ -8,6 +8,7 @@ struct AppPaths {
     var logFile: URL { root.appendingPathComponent("injection.log") }
     var sessionFile: URL { root.appendingPathComponent("session.json") }
     var launchErrorLog: URL { root.appendingPathComponent("launch-stderr.log") }
+    var robloxEntitlementsFile: URL { root.appendingPathComponent("roblox-entitlements.plist") }
     var backupsDir: URL { root.appendingPathComponent("Backups", isDirectory: true) }
     var avatarsDir: URL { root.appendingPathComponent("Avatars", isDirectory: true) }
 

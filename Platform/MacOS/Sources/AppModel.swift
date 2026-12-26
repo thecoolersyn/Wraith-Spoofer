@@ -630,6 +630,54 @@ final class AppModel: ObservableObject {
         return pairs
     }
 
+    /// Roblox ships with the hardened runtime. dyld ignores DYLD_INSERT_LIBRARIES
+    /// in such a process unless the executable carries the dyld-environment and
+    /// library-validation entitlements, and a Roblox install/update replaces any
+    /// signature Wraith applied. Re-sign Roblox in place when they are missing
+    /// so the injected dylib (spoof values and account cookie) actually loads.
+    private func prepareRobloxForInjection(appURL: URL) throws {
+        if SystemProbe.robloxHasInjectionEntitlements(appURL) { return }
+
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>com.apple.security.cs.allow-jit</key><true/>
+        <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+        <key>com.apple.security.cs.allow-dyld-environment-variables</key><true/>
+        <key>com.apple.security.cs.disable-library-validation</key><true/>
+        <key>com.apple.security.cs.disable-executable-page-protection</key><true/>
+        <key>com.apple.security.device.audio-input</key><true/>
+        <key>com.apple.security.device.camera</key><true/>
+        </dict></plist>
+        """
+        let plistURL = paths.robloxEntitlementsFile
+        do {
+            try plist.write(to: plistURL, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: plistURL.path)
+        } catch {
+            throw FlowError("Couldn't write the Roblox signing entitlements: \(error.localizedDescription)")
+        }
+
+        func sign(deep: Bool) -> SystemProbe.CommandResult? {
+            var args = ["--force", "--sign", "-", "--options", "runtime",
+                        "--entitlements", plistURL.path]
+            if deep { args.append("--deep") }
+            args.append(appURL.path)
+            return SystemProbe.runCommandResult("/usr/bin/codesign", args)
+        }
+
+        var result = sign(deep: false)
+        if result?.status != 0 || !SystemProbe.robloxHasInjectionEntitlements(appURL) {
+            result = sign(deep: true)
+        }
+        guard result?.status == 0, SystemProbe.robloxHasInjectionEntitlements(appURL) else {
+            let detail = (result?.error ?? result?.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            throw FlowError("Wraith needs to re-sign Roblox.app once so it can inject its dylib, but codesign failed" +
+                            (detail.isEmpty ? "." : ": \(detail)"))
+        }
+    }
+
     /// Opens Roblox on its normal home screen through LaunchServices so macOS
     /// keeps Roblox's own privacy permissions (microphone/camera) instead of
     /// attributing them to Wraith Spoofer. With an identity it runs with the
@@ -651,6 +699,7 @@ final class AppModel: ObservableObject {
                 throw FlowError("Couldn't quit the running copy of Roblox. Quit it manually and try again.")
             }
         }
+        try prepareRobloxForInjection(appURL: appURL)
 
         try? fm.removeItem(at: paths.sessionFile)
         try? fm.removeItem(at: paths.logFile)
