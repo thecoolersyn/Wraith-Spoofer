@@ -16,7 +16,9 @@
 - **Clean Roblox traces** — optional switch that backs up and clears Roblox's local data so Roblox doesn't recognise the old profile. It's restored when you Revert.
 - **Hard restart** — a spoof ends after a restart; the app restores your real values (and any saved Roblox data) the next time you open it.
 - **Accounts** — add accounts with **Import Cookie** or **Browser Login**. **Join** opens Roblox's home screen already signed in, with the active spoof when one is on. No game link needed.
-- **Customize Value** — edit the MAC address, Machine GUID, serial number, hostname, Mac model and all component serial numbers.
+- **Customize Value** — edit the MAC address, Machine GUID, serial number, hostname, model and all component serial numbers.
+- **HWID spoof on both platforms** — serials, SMBIOS (system, board, BIOS, CPU, RAM), Machine GUID/UUID, MAC address, hostname, storage and battery identifiers (plus GPU and RAM details with Advanced Settings on Mac, kernel SMBIOS/disk/NIC hooks and registry/WMI values on Windows).
+- **Encrypted saved logins** — account cookies are encrypted at rest: Windows DPAPI on Windows, AES-256-GCM with a per-user key (`accounts.key`, mode 0600) on macOS.
 
 ### Advanced Settings
 
@@ -28,14 +30,14 @@ By default Wraith Spoofer only spoofs the machine identity and serial numbers. T
 
 ## Windows
 
-The Windows version lives in [`Platform/Windows`](Platform/Windows/README.md) and has the same Spoof and Accounts flow, including **Enable Advanced Settings** (off by default), serial-number-only basic spoofing, and battery detection that skips battery fields when no battery is present. It uses a kernel payload loaded through the signed `iQVW64.SYS` driver, with its own app and CLI. Build it on Windows with:
+The Windows version lives in [`Platform/Windows`](Platform/Windows/README.md) and has the same Spoof and Accounts flow, including **Enable Advanced Settings** (off by default), serial-number-only basic spoofing, and battery detection that skips battery fields when no battery is present. It uses a kernel payload loaded through the signed `iQVW64.SYS` driver and a native **Tauri 2 (Rust + WebView2)** UI with crisp DirectWrite text and vector SVG icons — no more custom GDI+ canvas — plus its CLI. Build it on Windows with:
 
 ```powershell
 cd Platform\Windows
 .\build.ps1 -RunTests
 ```
 
-On macOS you can cross-check the Windows sources with `./build.sh windows` (requires `zig`). The Windows folder is GPL-3.0 — see its README and NOTICE.
+On macOS you can cross-check the Windows sources with `./build.sh windows` (requires `zig` and Rust with the `x86_64-pc-windows-gnu` target). The Windows folder is GPL-3.0 — see its README and NOTICE.
 
 ## Build
 
@@ -51,7 +53,7 @@ The universal Mac app (Apple Silicon + Intel) is built at `Platform/MacOS/Wraith
 ## Files
 
 - `Platform/MacOS` — SwiftUI app, injected dylib and build script
-- `Platform/Windows` — Windows app, kernel payload, CLI and build scripts
+- `Platform/Windows` — Windows app (Tauri/Rust UI in `Ui/`), kernel payload, CLI and build scripts
 - `Platform/MacOS/Resources` — icon, logo and Mac preview images
 - `Platform/MacOS/tests` — dylib probe test (`run_tests.sh`)
 

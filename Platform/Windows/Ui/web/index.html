@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wraith Spoofer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="assets/wraith-mark.png" class="brand-logo" alt="">
+        <div>
+          <div class="brand-title">WRAITH</div>
+          <div class="brand-sub">SPOOFER</div>
+        </div>
+      </div>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="nav">
+        <button class="nav-item active" id="nav-spoof" data-tab="spoof">
+          <span class="nav-ic" data-icon="wand"></span><span>Spoof</span>
+        </button>
+        <button class="nav-item" id="nav-accounts" data-tab="accounts">
+          <span class="nav-ic" data-icon="people"></span><span>Accounts</span>
+          <span class="badge hidden" id="acc-badge"></span>
+        </button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="status-card">
+          <div class="status-row">
+            <span class="dot" id="side-dot"></span>
+            <span id="side-status">Not spoofed</span>
+          </div>
+          <div class="status-sub" id="side-status-sub">Ready when you are</div>
+        </div>
+        <button class="settings-btn" id="btn-settings">
+          <span class="nav-ic" data-icon="gear"></span><span>Settings</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section class="view" id="view-spoof">
+        <header class="view-header">
+          <div>
+            <h1>Spoof</h1>
+            <p>Change what Roblox sees on this PC. Your real hardware stays untouched.</p>
+          </div>
+          <div id="spoof-pill"></div>
+        </header>
+        <section class="card values-card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Spoofable values</div>
+              <div class="card-sub" id="values-sub">Default spoof — MAC, GUID, hostname, model and serial numbers</div>
+            </div>
+            <div id="values-pill"></div>
+          </div>
+          <div class="divider"></div>
+          <div id="values-grid" class="values-grid"></div>
+          <button class="customize-btn" id="btn-customize">
+            <span class="nav-ic" data-icon="slider"></span>
+            <span class="customize-label">Customize Value</span>
+            <span class="customize-trail" id="customize-trail"></span>
+            <span class="nav-ic chevron" data-icon="chevron"></span>
+          </button>
+        </section>
+
+        <section id="state-card"></section>
+
+        <section class="card options-card">
+          <div class="option-icon"><span class="nav-ic" data-icon="wand"></span></div>
+          <div class="option-text">
+            <div class="option-title">Clean Roblox traces</div>
+            <div class="option-sub"><span class="warn-ic" data-icon="warning"></span>This will delete Roblox data — cookies, caches, logs and local storage. A backup is kept and restored when you Revert.</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="toggle-clean">
+            <span class="slider"></span>
+          </label>
+        </section>
+
+        <section class="actions">
+          <button class="start-btn" id="btn-start"></button>
+          <button class="revert-btn" id="btn-revert">
+            <span class="nav-ic" data-icon="trash"></span>
+            <span>Revert</span>
+          </button>
+        </section>
+      </section>
+
+      <section class="view" id="view-accounts" hidden>
+        <header class="view-header">
+          <div>
+            <h1>Accounts</h1>
+            <p>Saved Roblox accounts, ready to open Roblox with.</p>
+          </div>
+          <button class="btn primary" id="btn-import-open">
+            <span class="nav-ic" data-icon="key"></span><span>Import Cookie</span>
+          </button>
+        </header>
+        <div id="accounts-list" class="accounts-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="banner" class="banner hidden">
+    <span class="banner-ic" id="banner-icon"></span>
+    <span class="banner-text" id="banner-text"></span>
+    <button class="icon-btn" id="banner-close" aria-label="Dismiss"><span class="nav-ic" data-icon="x"></span></button>
+  </div>
+
+  <div id="overlay-flow" class="overlay hidden"></div>
+  <div id="overlay-confirm" class="overlay hidden"></div>
+  <div id="overlay-customize" class="overlay hidden"></div>
+  <div id="overlay-settings" class="overlay hidden"></div>
+  <div id="overlay-cookie" class="overlay hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

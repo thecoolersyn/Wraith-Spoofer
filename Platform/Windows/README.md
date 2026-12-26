@@ -45,8 +45,8 @@ folder is distributed under GPL-3.0 ([LICENSE](LICENSE)).
 
 ```
 Platform/Windows/
-├── build.ps1                     Windows build: WDK payload + app + CLI + tests
-├── build.sh                      macOS cross-check build (zig): tests, audit, payload objects, both exes
+├── build.ps1                     Windows build: WDK payload + Tauri UI + CLI + tests
+├── build.sh                      macOS cross-check build (zig + cargo): tests, audit, payload objects, UI + CLI
 ├── LICENSE                       GPL-3.0 (from EASY-HWID-SPOOFER)
 ├── NOTICE.md                     attribution and what was changed
 ├── shared/
@@ -70,13 +70,19 @@ Platform/Windows/
 │   ├── registry_util.h           small typed registry helpers
 │   ├── roblox.*                  Roblox processes, launch, SmartCleaner-style trace backup/restore
 │   ├── accounts.*                Roblox cookie validation + avatar download (WinHTTP)
+│   ├── capi.h / capi.cpp         C ABI for the Tauri UI: JSON snapshot, flows, accounts, probe
 │   └── flow.*                    the spoof / revert flows, boot check, verification
-├── App/                          WraithSpoofer.exe — Win32 + GDI+ UI
-│   ├── main.cpp                  WinMain, window, message loop
-│   ├── app.h / app.cpp           AppModel: state, flows, actions, worker threads
-│   ├── ui.h / canvas.cpp         GDI+ canvas: rounded cards, gradients, vector glyphs, text
-│   ├── ui.cpp                    every view (sidebar, Spoof, Accounts, overlays, sheets)
-│   ├── app.rc / wraith.manifest  icon, version info, requireAdministrator + per-monitor DPI
+├── Ui/                           WraithSpoofer.exe — Tauri 2 (Rust) + WebView2 UI
+│   ├── Cargo.toml / Cargo.lock   tauri 2 + serde_json app crate (version 1.2.1)
+│   ├── build.rs                  links libwraithcore.a, embeds icon/manifest/version via tauri-build
+│   ├── tauri.conf.json           window 900x660, identifier, asset dir web/
+│   ├── capabilities/default.json window permissions
+│   ├── src/main.rs               #[tauri::command] wrappers over the Core C ABI
+│   ├── web/                      index.html, styles.css, app.js — DirectWrite text, inline SVG icons
+│   └── tools/                    zig linker/windres wrappers used by build.sh on macOS
+├── App/                          legacy Win32 + GDI+ UI sources (kept for reference; manifest is used by Ui/build.rs)
+│   ├── main.cpp / app.cpp / ui.cpp / canvas.cpp   previous GDI+ implementation
+│   └── wraith.manifest           requireAdministrator manifest embedded by tauri-build
 ├── Ctl/main.cpp                  wraithctl.exe — status / probe / dump / apply / revert / verify / bootcheck
 ├── Tests/
 │   ├── host/test_logic.c + run_tests.sh   portable logic unit tests + fuzzers (ASan/UBSan)
@@ -262,6 +268,11 @@ Requirements:
 - Visual Studio 2022 (or Build Tools) with **Desktop development with C++**
 - Windows SDK 10 and the **WDK 10** matching it (the script picks the newest
   installed WDK that ships `km\ntddk.h` and `Lib\<ver>\km\x64\ntoskrnl.lib`)
+- Rust stable with Cargo (default `x86_64-pc-windows-msvc` toolchain) from
+  <https://rustup.rs> — it builds the Tauri UI
+- WebView2 Runtime (included with Windows 11; install the Evergreen WebView2
+  Runtime on Windows 10 if it is missing) and network access on the first
+  `cargo build` to fetch the Tauri crates
 - `signtool.exe` is **not** needed: iQVW64.SYS is already signed
 
 ```powershell
@@ -274,30 +285,40 @@ Outputs in `build\bin\`:
 | File | What it is |
 |---|---|
 | `WraithPayload.sys` | manual-map kernel payload (unsigned, no CRT, relocatable; mapped by the loader) |
-| `WraithSpoofer.exe` | GUI app (icon, manifest with `requireAdministrator` + per-monitor DPI embedded through `app.rc`) |
+| `WraithSpoofer.exe` | Tauri 2 (Rust) + WebView2 GUI app — icon, version 1.2.1 and the `requireAdministrator` manifest embedded by `tauri-build`; crisp DirectWrite text and inline SVG icons |
 | `wraithctl.exe` | command-line front end / test driver |
 | `drivers\iQVW64.SYS` | BYOVD loader driver (copied from `Resources\drivers`) |
 | `drivers\HyperionSpoofer-Driver.sys` | Real 3.4.4 fallback driver (copied from `Resources\drivers`) |
 
-`-SkipDriver`, `-SkipApp`, `-RunTests` control the steps. The payload is linked
+`-SkipDriver`, `-SkipApp` (skips the CLI and the Tauri UI), `-RunTests` control
+the steps. The payload is linked
 with `/FIXED:NO /NODEFAULTLIB` so it always carries a relocation table and any
 accidental CRT dependency fails the link instead of adding imports the manual
 mapper cannot resolve.
 
 ### On macOS (cross-check build, no Windows needed)
 
+Requires `zig` and Rust with the Windows GNU target:
+
 ```sh
+rustup target add x86_64-pc-windows-gnu
 ./build.sh
 ```
 
 1. runs the host logic tests (clang, ASan + UBSan),
 2. runs the static source audit,
 3. compiles every payload source to x64 COFF objects against DDK headers,
-4. links `build/windows/WraithSpoofer.exe` and `build/windows/wraithctl.exe`
-   with zig's bundled Windows toolchain, and copies the drivers next to them.
+4. compiles Core/CLI, archives `build/windows/libwraithcore.a`, links
+   `build/windows/wraithctl.exe` with zig's Windows toolchain, then builds the
+   Tauri UI with `cargo` (`x86_64-pc-windows-gnu`) into
+   `build/windows/WraithSpoofer.exe` and copies `WebView2Loader.dll` beside it
+   (the GNU build links the WebView2 loader dynamically; the MSVC build links
+   it statically), plus the signed drivers in `build/windows/drivers/`.
 
 It proves the sources build cleanly and link, but it does **not** produce
 `WraithPayload.sys` — build the payload image on Windows with `build.ps1`.
+Keep `WraithSpoofer.exe` and `WebView2Loader.dll` together when running the
+cross-built exe.
 
 ## Testing the driver without bricking the PC
 
@@ -509,17 +530,22 @@ serials are only restored by a restart.
 
 ## What was verified on this Mac (macOS 27.2.1, Apple M2)
 
-- `Tests/host/run_tests.sh` — **16,156 checks, 0 failures** under ASan + UBSan
+- `Tests/host/run_tests.sh` — **16,184 checks, 0 failures** under ASan + UBSan
   (incl. 4,000 SMBIOS fuzz + 6,000 descriptor fuzz iterations).
 - `Tests/audit_driver.py` — **110 checks, 0 failed**.
 - `./build.sh` — all six payload sources compile to x64 COFF objects with
-  `-Wall -Wextra`; all Core/App/Ctl sources compile; `WraithSpoofer.exe` (GUI
-  subsystem) and `wraithctl.exe` (console) link as PE32+ x86-64 executables;
-  the signed drivers are copied to `build/windows/drivers/`.
-- Every `.ps1` (`build.ps1`, `verify.ps1`, `guest-test.ps1`, `sandbox.ps1`,
-  `safe-apply.ps1`) parses cleanly with PowerShell 7.7.1.
-- Not runnable from macOS without a Windows machine: building
-  `WraithPayload.sys` with MSVC/WDK, loading `iQVW64.SYS` through
-  `NtLoadDriver`, the BYOVD probe/apply/verify/revert on a real Windows build,
-  and the UI's on-screen rendering. Run `build.ps1`, then `wraithctl status` /
-  `probe`, then `safe-apply.ps1` or the VM sandbox on Windows.
+  `-Wall -Wextra`; all Core/Ctl sources compile; `wraithctl.exe` (console) and
+  the Tauri UI `WraithSpoofer.exe` (GUI subsystem, PE32+ x86-64) link with the
+  C++ core; the manifest (`requireAdministrator`), icon and version 1.2.1 are
+  embedded; `WebView2Loader.dll` and the signed drivers are copied next to it.
+- The Tauri frontend was exercised in a desktop browser harness with mocked
+  IPC at the 900x660 window size (spoof/customize/accounts/settings dialogs,
+  flow overlay, success panel, active state) with no console errors.
+- Not runnable from macOS without a Windows machine: `build.ps1` (MSVC +
+  WDK + Cargo; no PowerShell on this Mac, so the updated script was reviewed
+  by inspection), building `WraithPayload.sys` with MSVC/WDK, loading
+  `iQVW64.SYS` through `NtLoadDriver`, the BYOVD probe/apply/verify/revert on
+  a real Windows build, and the Tauri UI inside WebView2 itself (its frontend
+  was exercised in a desktop browser harness with mocked IPC). Run
+  `build.ps1`, then `wraithctl status` / `probe`, then `safe-apply.ps1` or the
+  VM sandbox on Windows.

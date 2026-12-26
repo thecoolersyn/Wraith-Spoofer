@@ -1,0 +1,6 @@
+#!/bin/bash
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+windows_dir="$(cd "$here/.." && pwd)"
+cache="${ZIG_GLOBAL_CACHE_DIR:-$windows_dir/build/windows/.zig-cache}"
+mkdir -p "$cache"
+exec env ZIG_GLOBAL_CACHE_DIR="$cache" ZIG_LOCAL_CACHE_DIR="$cache" zig cc -target x86_64-windows-gnu "$@"

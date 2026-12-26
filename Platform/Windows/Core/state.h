@@ -16,6 +16,10 @@ bool save(const State &state);
 bool loadAccounts(std::vector<RobloxAccount> *out);
 bool saveAccounts(const std::vector<RobloxAccount> &accounts);
 
+/* Identity <-> JSON for the UI process boundary. */
+std::string encodeIdentity(const Identity &identity);
+bool decodeIdentity(const std::string &json, Identity *out);
+
 /* Boot session id: the moment Windows booted, in UTC seconds. A spoof is tied to
    the boot session, so a restart ends it (and the app restores the original values). */
 std::string currentBootId();

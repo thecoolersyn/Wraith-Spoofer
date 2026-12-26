@@ -10,6 +10,7 @@
     * Visual Studio 2022 (or Build Tools) with the C++ workload
     * Windows SDK 10 (matching the WDK)
     * WDK 10 (Windows Driver Kit) for the kernel headers and import libraries
+    * Rust stable (cargo.exe) with the default x86_64-pc-windows-msvc toolchain
 
   Nothing is signed or installed as a service: WraithPayload.sys is mapped into
   kernel pool at runtime through the signed iQVW64.SYS vulnerable driver
@@ -65,6 +66,7 @@ function Find-VcTools([string]$VsRoot) {
         return @{
             Cl        = $cl
             Link      = (Join-Path $clDir "link.exe")
+            LibTool   = (Join-Path $clDir "lib.exe")
             VcInclude = (Join-Path $msvcRoot "include")
             VcLib     = (Join-Path $msvcRoot "lib\x64")
         }
@@ -77,6 +79,7 @@ function Find-VcTools([string]$VsRoot) {
     return @{
         Cl        = (Join-Path $clDir "cl.exe")
         Link      = (Join-Path $clDir "link.exe")
+        LibTool   = (Join-Path $clDir "lib.exe")
         VcInclude = (Join-Path $ver.FullName "include")
         VcLib     = (Join-Path $ver.FullName "lib\x64")
     }
@@ -186,8 +189,8 @@ foreach ($drv in @("iQVW64.SYS", "HyperionSpoofer-Driver.sys")) {
 # --------------------------------------------------------------------------
 if (-not $SkipApp) {
     if (-not $wdk) { Fail "Windows SDK headers were not found (needed to compile the app)." }
-    Write-Step "app + ctl (MSVC)"
-    $env:INCLUDE = @("$root\shared", "$root\Core", "$root\App", $wdk.UmInclude, $wdk.Winrt, $wdk.Shared, $wdk.Ucrt, $vc.VcInclude) -join ";"
+    Write-Step "app core + CLI (MSVC)"
+    $env:INCLUDE = @("$root\shared", "$root\Core", $wdk.UmInclude, $wdk.Winrt, $wdk.Shared, $wdk.Ucrt, $vc.VcInclude) -join ";"
     $env:LIB = @("$($wdk.Lib)\um\x64", "$($wdk.Lib)\ucrt\x64", $vc.VcLib) -join ";"
 
     $coreSources = @(Get-ChildItem (Join-Path $root "Core") -Filter *.cpp | ForEach-Object { $_.FullName })
@@ -196,38 +199,27 @@ if (-not $SkipApp) {
     Invoke-Native $vc.Cl ($flags + $coreSources)
     Invoke-Native $vc.Cl @("/nologo", "/c", "/std:c11", "/O2", "/W3", "/I$root\shared", "/Fo" + (Join-Path $obj "core") + "\",
         (Join-Path $root "shared\wraith_logic.c"))
-
-    $appSources = @(Get-ChildItem (Join-Path $root "App") -Filter *.cpp | ForEach-Object { $_.FullName })
-    $appFlags = @("/nologo", "/c", "/std:c++17", "/EHsc", "/O2", "/W3", "/utf-8", "/DUNICODE", "/D_UNICODE",
-        "/D_WIN32_WINNT=0x0A00", "/Fo" + (Join-Path $obj "app") + "\")
-    Invoke-Native $vc.Cl ($appFlags + $appSources)
     Invoke-Native $vc.Cl @("/nologo", "/c", "/std:c++17", "/EHsc", "/O2", "/W3", "/utf-8", "/DUNICODE", "/D_UNICODE",
         "/I$root\shared", "/I$root\Core", "/Fo" + (Join-Path $obj "ctl") + "\", (Join-Path $root "Ctl\main.cpp"))
-
-    $rcExe = Join-Path $wdk.Bin "rc.exe"
-    if (-not (Test-Path $rcExe)) { $rcExe = (Get-Command rc.exe -ErrorAction SilentlyContinue).Source }
-    $appRes = $null
-    if ($rcExe -and (Test-Path $rcExe)) {
-        $resPath = Join-Path $obj "app\app.res"
-        Push-Location (Join-Path $root "App")
-        & $rcExe /nologo /fo $resPath "app.rc"
-        Pop-Location
-        if ($LASTEXITCODE -eq 0 -and (Test-Path $resPath)) { $appRes = $resPath }
-    } else {
-        Write-Host "rc.exe not found - building without icon/manifest (the exe will not auto-elevate)" -ForegroundColor Yellow
-    }
 
     $libs = @("user32.lib", "gdi32.lib", "gdiplus.lib", "dwmapi.lib", "winhttp.lib", "bcrypt.lib", "crypt32.lib",
         "advapi32.lib", "setupapi.lib", "shell32.lib", "ole32.lib", "oleaut32.lib", "wbemuuid.lib",
         "iphlpapi.lib", "ws2_32.lib")
     $coreObjs = @(Get-ChildItem (Join-Path $obj "core") -Filter *.obj | ForEach-Object { $_.FullName })
-    $appObjs = @(Get-ChildItem (Join-Path $obj "app") -Filter *.obj | ForEach-Object { $_.FullName })
     $ctlObj = Join-Path $obj "ctl\main.obj"
-
     Invoke-Native $vc.Link (@("/nologo", "/SUBSYSTEM:CONSOLE", "/OUT:$bin\wraithctl.exe") + $coreObjs + @($ctlObj) + $libs)
-    $linkApp = @("/nologo", "/SUBSYSTEM:WINDOWS", "/MANIFEST:NO", "/OUT:$bin\WraithSpoofer.exe") + $appObjs + $coreObjs + $libs
-    if ($appRes) { $linkApp += $appRes }
-    Invoke-Native $vc.Link $linkApp
+
+    # Static library linked into the Tauri UI (Ui/build.rs links wraithcore from build\windows).
+    $coreLibDir = Join-Path $build "windows"
+    New-Item -ItemType Directory -Force -Path $coreLibDir | Out-Null
+    Invoke-Native $vc.LibTool (@("/nologo", "/OUT:" + (Join-Path $coreLibDir "wraithcore.lib")) + $coreObjs)
+
+    Write-Step "Tauri UI (Rust + WebView2)"
+    $cargo = Get-Command cargo.exe -ErrorAction SilentlyContinue
+    if (-not $cargo) { Fail "Rust (cargo.exe) was not found. Install Rust from https://rustup.rs with the default MSVC toolchain." }
+    $env:CARGO_TARGET_DIR = Join-Path $build "tauri-target"
+    Invoke-Native $cargo.Source @("build", "--release", "--manifest-path", (Join-Path $root "Ui\Cargo.toml"))
+    Copy-Item -Force (Join-Path $env:CARGO_TARGET_DIR "release\WraithSpoofer.exe") (Join-Path $bin "WraithSpoofer.exe")
 }
 
 Write-Step "output"

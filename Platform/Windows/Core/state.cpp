@@ -399,6 +399,17 @@ bool saveAccounts(const std::vector<RobloxAccount> &accounts)
     return paths::writeFile(paths::accountsFile(), arr.dump(2) + "\n");
 }
 
+std::string encodeIdentity(const Identity &identity) { return identityToJson(identity).dump(); }
+
+bool decodeIdentity(const std::string &json, Identity *out)
+{
+    if (!out) return false;
+    Json root = Json::parse(json);
+    if (!root.isObject()) return false;
+    *out = identityFromJson(root, catalog::newIdentity());
+    return true;
+}
+
 std::string currentBootId() { return machineinfo::systemBootId(); }
 
 bool bootChanged(const std::string &savedBootId)

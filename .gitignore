@@ -5,3 +5,5 @@ Platform/MacOS/Wraith Spoofer.app/
 *.pdb
 *.xcuserstate
 *.xcuserdata/
+Platform/Windows/Ui/gen/
+Platform/Windows/Ui/target/

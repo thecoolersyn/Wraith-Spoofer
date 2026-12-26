@@ -3,17 +3,17 @@
 #   1. portable logic unit tests (clang + ASan + UBSan)
 #   2. static safety audit of the kernel driver sources
 #   3. driver sources compiled to x64 COFF objects (DDK headers, -Wall -Wextra)
-#   4. WraithSpoofer.exe (GUI, with App/app.rc icon + manifest) and wraithctl.exe
-#      linked as Windows x64 PEs
+#   4. Core + CLI compiled, libwraithcore.a archived for the Rust UI, and the
+#      Tauri (Rust + WebView2) WraithSpoofer.exe built with cargo -> x64 PE
 #
-# Windows with build.ps1 (WDK + MSVC). This script proves the same sources build
-# cleanly and links from a Mac.
+# Windows with build.ps1 (WDK + MSVC + Rust). This script proves the same
+# sources build cleanly and link from a Mac.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 cd "$here"
 out="$here/build/windows"
-mkdir -p "$out/obj-driver" "$out/obj-core" "$out/obj-app"
+mkdir -p "$out/obj-driver" "$out/obj-core"
 
 export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$out/.zig-cache}"
 export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$out/.zig-cache}"
@@ -40,47 +40,65 @@ zig cc -target x86_64-windows-gnu -std=c11 -O1 -Wall -Wextra -Wno-unused-paramet
     -I "$ddk" -I shared -c shared/wraith_logic.c -o "$out/obj-driver/wraith_logic.o"
 echo "    payload sources: 6 objects OK"
 
-echo "== 4/4 WraithSpoofer.exe + wraithctl.exe"
+echo "== 4/4 core, wraithctl.exe and WraithSpoofer.exe (Tauri UI)"
 zig cc -target x86_64-windows-gnu -std=c11 -O1 -Wall -Wextra -I shared -c shared/wraith_logic.c -o "$out/obj-core/wraith_logic.o"
-for f in json paths catalog machine_info system_spoof real_phases roblox accounts state flow byovd; do
+core_names="json paths catalog machine_info system_spoof real_phases roblox accounts state flow byovd capi"
+for f in $core_names; do
     zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Wall -Wextra -Wno-unused-parameter \
         -I shared -I Core -c "Core/$f.cpp" -o "$out/obj-core/$f.o"
 done
-for f in ui app main; do
-    zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Wall -Wextra -Wno-unused-parameter \
-        -I shared -I Core -I App -c "App/$f.cpp" -o "$out/obj-app/$f.o"
-done
-zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Wall -Wextra -Wno-unused-parameter \
-    -I shared -I Core -I App -c App/canvas.cpp -o "$out/obj-app/canvas.o"
 zig c++ -target x86_64-windows-gnu -std=c++17 -O1 -Wall -Wextra -Wno-unused-parameter \
     -I shared -I Core -c Ctl/main.cpp -o "$out/obj-core/ctl_main.o"
 
-core_objs="$out/obj-core/json.o $out/obj-core/paths.o $out/obj-core/catalog.o $out/obj-core/machine_info.o"
-core_objs="$core_objs $out/obj-core/system_spoof.o $out/obj-core/real_phases.o $out/obj-core/roblox.o"
-core_objs="$core_objs $out/obj-core/accounts.o $out/obj-core/state.o $out/obj-core/flow.o $out/obj-core/byovd.o $out/obj-core/wraith_logic.o"
+core_objs=""
+for f in $core_names wraith_logic; do
+    core_objs="$core_objs $out/obj-core/$f.o"
+done
+ctl_objs=""
+for f in json paths catalog machine_info system_spoof real_phases roblox accounts state flow byovd wraith_logic; do
+    ctl_objs="$ctl_objs $out/obj-core/$f.o"
+done
 libs="-lwinhttp -lbcrypt -lcrypt32 -ladvapi32 -lsetupapi -lshell32 -lole32 -loleaut32 -lwbemuuid -luser32 -lgdi32 -liphlpapi -lws2_32"
 
-# Icon, version info and the requireAdministrator manifest from App/app.rc.
-res_args=""
-if zig rc --help >/dev/null 2>&1; then
-    sed 's#\\\\#/#g; s#"\.\./Resources/#"../../Resources/#' App/app.rc > "$out/app.rc"
-    if zig rc /nologo /i App /fo "$out/app.res" "$out/app.rc" >/dev/null 2>&1; then
-        res_args="$out/app.res"
-    else
-        echo "zig rc could not compile App/app.rc; building without manifest"
-    fi
+# Static library linked into the Rust UI (Ui/build.rs -> cargo:rustc-link-lib=static=wraithcore).
+rm -f "$out/libwraithcore.a"
+# shellcheck disable=SC2086
+zig ar rcs "$out/libwraithcore.a" $core_objs
+# shellcheck disable=SC2086
+zig c++ -target x86_64-windows-gnu -O1 -o "$out/wraithctl.exe" "$out/obj-core/ctl_main.o" $ctl_objs $libs
+
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "cargo (Rust) is required to build the Tauri UI" >&2
+    exit 1
+fi
+sysroot=$(rustc --print sysroot)
+if ! ls "$sysroot/lib/rustlib/x86_64-pc-windows-gnu/lib"/libstd-*.rlib >/dev/null 2>&1; then
+    echo "missing Rust target x86_64-pc-windows-gnu; run: rustup target add x86_64-pc-windows-gnu" >&2
+    exit 1
 fi
 
-# shellcheck disable=SC2086
-zig c++ -target x86_64-windows-gnu -O1 -o "$out/wraithctl.exe" "$out/obj-core/ctl_main.o" $core_objs $libs
-# shellcheck disable=SC2086
-zig c++ -target x86_64-windows-gnu -O1 -o "$out/WraithSpoofer.exe" \
-    "$out/obj-app/ui.o" "$out/obj-app/app.o" "$out/obj-app/main.o" "$out/obj-app/canvas.o" $core_objs \
-    $res_args -Wl,--subsystem,windows -lgdiplus -ldwmapi $libs
+export PATH="$here/Ui/tools/bin:$PATH"
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER="$here/Ui/tools/zig-linker.sh"
+export RC_x86_64_pc_windows_gnu="$here/Ui/tools/zig-windres.sh"
+export CARGO_TARGET_DIR="$out/tauri-target"
+cargo build --release --target x86_64-pc-windows-gnu --manifest-path "$here/Ui/Cargo.toml"
+cp "$CARGO_TARGET_DIR/x86_64-pc-windows-gnu/release/WraithSpoofer.exe" "$out/WraithSpoofer.exe"
+
+# windows-gnu links WebView2Loader dynamically; ship the loader next to the exe.
+loader=$(find "$CARGO_TARGET_DIR" -path "*webview2-com-sys*/out/x64/WebView2Loader.dll" 2>/dev/null | head -n 1 || true)
+if [ -z "$loader" ]; then
+    loader=$(find "$HOME/.cargo/registry/src" -path "*webview2-com-sys-*/x64/WebView2Loader.dll" 2>/dev/null | head -n 1 || true)
+fi
+if [ -n "$loader" ]; then
+    cp "$loader" "$out/WebView2Loader.dll"
+else
+    echo "warning: WebView2Loader.dll not found next to the cargo build; copy it beside WraithSpoofer.exe" >&2
+fi
 
 mkdir -p "$out/drivers"
 cp Resources/drivers/iQVW64.SYS "$out/drivers/"
 cp Resources/drivers/HyperionSpoofer-Driver.sys "$out/drivers/"
 
 ls -la "$out/WraithSpoofer.exe" "$out/wraithctl.exe"
+if [ -f "$out/WebView2Loader.dll" ]; then ls -la "$out/WebView2Loader.dll"; fi
 echo "cross-check build done -> $out (WraithPayload.sys is built on Windows by build.ps1)"
