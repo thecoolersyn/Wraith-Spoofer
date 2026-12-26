@@ -104,3 +104,46 @@ enum AccountTest {
         return 1
     }
 }
+
+
+/// Dev check for launching a saved account from the real data folder
+/// (`Wraith Spoofer --launchaccount <username-or-display-name>`). Leaves
+/// Roblox running so the app's real launch/injection path can be inspected.
+@MainActor
+enum LaunchAccountTest {
+    static func run(identifier: String) async -> Int32 {
+        let model = AppModel(paths: AppPaths())
+        model.isPreview = false
+        guard let account = model.accounts.first(where: {
+            $0.username.caseInsensitiveCompare(identifier) == .orderedSame ||
+            $0.displayName.caseInsensitiveCompare(identifier) == .orderedSame
+        }) else {
+            print("LAUNCHACCOUNTTEST FAIL: no saved account matches \(identifier)")
+            return 1
+        }
+        print("LAUNCHACCOUNTTEST launching \(account.displayName) (@\(account.username)) id=\(account.id)")
+        await model.joinWithAccount(account)
+        if let banner = model.banner {
+            print("LAUNCHACCOUNTTEST banner: \(banner.text)")
+        }
+        var sawWraith = false
+        var sawCookie = false
+        for _ in 0..<24 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            model.refreshStatus()
+            if let logText = try? String(contentsOf: model.paths.logFile, encoding: .utf8) {
+                if logText.contains("event=rebind") { sawWraith = true }
+                if logText.contains("kind=cookieStorage") { sawCookie = true }
+                if sawWraith && sawCookie { break }
+            }
+        }
+        let running = !SystemProbe.robloxProcessPIDs().isEmpty
+        print("LAUNCHACCOUNTTEST running=\(running) wraith=\(sawWraith) cookie=\(sawCookie)")
+        if running && sawWraith && sawCookie {
+            print("LAUNCHACCOUNTTEST OK")
+            return 0
+        }
+        print("LAUNCHACCOUNTTEST FAILED")
+        return 1
+    }
+}

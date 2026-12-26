@@ -16,6 +16,9 @@ enum WraithSpooferMain {
         if let index = CommandLine.arguments.firstIndex(of: "--accounttest"), index + 1 < CommandLine.arguments.count {
             exit(await AccountTest.run(cookiePath: CommandLine.arguments[index + 1]))
         }
+        if let index = CommandLine.arguments.firstIndex(of: "--launchaccount"), index + 1 < CommandLine.arguments.count {
+            exit(await LaunchAccountTest.run(identifier: CommandLine.arguments[index + 1]))
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--snapshot"), index + 1 < CommandLine.arguments.count {
             let output = URL(fileURLWithPath: CommandLine.arguments[index + 1])
             let scenario = index + 2 < CommandLine.arguments.count ? CommandLine.arguments[index + 2] : "inactive"

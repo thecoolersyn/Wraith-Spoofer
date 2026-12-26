@@ -142,6 +142,122 @@ struct ImportCookieSheet: View {
     }
 }
 
+// MARK: - Launch account picker
+
+struct LaunchAccountSheet: View {
+    @ObservedObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Launch Roblox as")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                    Text(model.hasActiveSpoof
+                         ? "Pick an account to sign in with, or launch without one. Your spoof stays active."
+                         : "Pick an account to sign in with, or launch without one.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if model.accounts.isEmpty {
+                VStack(spacing: 8) {
+                    ZStack {
+                        Circle().fill(Color.white.opacity(0.06)).frame(width: 54, height: 54)
+                        Image(systemName: "person.crop.circle.badge.plus")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Color.brand2)
+                    }
+                    Text("No saved accounts")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Add one from the Accounts tab, or launch Roblox without an account.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 8) {
+                        ForEach(model.accounts) { account in
+                            Button {
+                                dismiss()
+                                Task { await model.joinWithAccount(account) }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    AccountAvatar(model: model, account: account, size: 38)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(account.displayName)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(1)
+                                        Text("@\(account.username)")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "play.fill")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(Color.brand2)
+                                }
+                                .padding(10)
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(model.isLaunching || model.isJoiningAccount)
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+                .frame(maxHeight: 300)
+            }
+
+            Divider().overlay(Color.white.opacity(0.08))
+
+            HStack(spacing: 10) {
+                Button {
+                    dismiss()
+                    Task { await model.launchSpoofedRoblox() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "play.fill").font(.system(size: 10, weight: .bold))
+                        Text("Launch without an account").font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .padding(.vertical, 3)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .disabled(model.isLaunching || model.isJoiningAccount)
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 430)
+        .sheetSurface()
+    }
+}
+
 // MARK: - Browser login
 
 struct BrowserLoginSheet: View {

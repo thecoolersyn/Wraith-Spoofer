@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
     @Published var isLaunching = false
     @Published var joiningAccountID: Int64?
     @Published var showReSpoofConfirm = false
+    @Published var showLaunchAccountPicker = false
 
     private let fm = FileManager.default
     private var isBusy = false
@@ -620,20 +621,21 @@ final class AppModel: ObservableObject {
 
     // MARK: - Launching Roblox
 
+    /// Force-kills every Roblox process (player, tray/menu bar helper, crash
+    /// handler, installer) and waits for them to be gone before a launch.
     func terminateRoblox() async -> Bool {
-        let running = SystemProbe.runningRobloxApps()
-        if running.isEmpty { return true }
-        for app in running { _ = app.terminate() }
-        for _ in 0..<25 {
-            if SystemProbe.runningRobloxApps().isEmpty { return true }
-            await pace(100)
+        if SystemProbe.runningRobloxApps().isEmpty && SystemProbe.robloxProcessPIDs().isEmpty { return true }
+        SystemProbe.forceKillRobloxProcesses()
+        for _ in 0..<40 {
+            if SystemProbe.runningRobloxApps().isEmpty && SystemProbe.robloxProcessPIDs().isEmpty { return true }
+            await pace(50)
         }
-        for app in SystemProbe.runningRobloxApps() { _ = app.forceTerminate() }
+        SystemProbe.forceKillRobloxProcesses()
         for _ in 0..<20 {
-            if SystemProbe.runningRobloxApps().isEmpty { return true }
-            await pace(100)
+            if SystemProbe.runningRobloxApps().isEmpty && SystemProbe.robloxProcessPIDs().isEmpty { return true }
+            await pace(50)
         }
-        return SystemProbe.runningRobloxApps().isEmpty
+        return SystemProbe.runningRobloxApps().isEmpty && SystemProbe.robloxProcessPIDs().isEmpty
     }
 
     func launchEnvironmentPairs(identity: MachineIdentity?, interface: String, dylib: URL, cookie: String?) -> [(String, String)] {
@@ -763,9 +765,9 @@ final class AppModel: ObservableObject {
         guard let dylib = dylibURL else {
             throw FlowError("WraithSpoofer.dylib is missing from the app bundle. Rebuild with build.sh.")
         }
-        if !SystemProbe.runningRobloxApps().isEmpty {
+        if !SystemProbe.runningRobloxApps().isEmpty || !SystemProbe.robloxProcessPIDs().isEmpty {
             if !(await terminateRoblox()) {
-                throw FlowError("Couldn't quit the running copy of Roblox. Quit it manually and try again.")
+                throw FlowError("Couldn't close the running copy of Roblox. Quit it manually and try again.")
             }
         }
         try prepareRobloxForInjection(appURL: appURL)
@@ -833,6 +835,17 @@ final class AppModel: ObservableObject {
             running.activate(options: [.activateAllWindows])
         }
         refreshStatus()
+    }
+
+    /// Launch buttons after a spoof ask which saved account to open Roblox as;
+    /// with no saved accounts they launch straight away.
+    func requestSpoofedLaunch() {
+        guard !isLaunching, !isBusy, joiningAccountID == nil else { return }
+        if accounts.isEmpty {
+            Task { await launchSpoofedRoblox() }
+        } else {
+            showLaunchAccountPicker = true
+        }
     }
 
     func launchSpoofedRoblox() async {
@@ -930,12 +943,14 @@ final class AppModel: ObservableObject {
                 accounts[index].lastJoinedAt = Date()
                 saveAccounts()
             }
+            if flow?.kind == .spoof { flow = nil }
             if activeSpoof != nil {
                 showBanner("Roblox opened as \(account.displayName) — home screen with your spoofed identity.", kind: .success)
             } else {
                 showBanner("Roblox opened as \(account.displayName). Start a spoof first to launch with a new identity.", kind: .info)
             }
         } catch {
+            if flow?.kind == .spoof { flow = nil }
             showBanner((error as? LocalizedError)?.errorDescription ?? error.localizedDescription, kind: .error)
         }
     }

@@ -277,6 +277,13 @@ enum SelfTest {
         check(SystemProbe.hasInjectionEntitlements(in: entText), "Injection entitlements detected")
         check(!SystemProbe.hasInjectionEntitlements(in: "[Key] com.apple.security.cs.allow-dyld-environment-variables"), "Missing entitlement detected")
 
+        // Roblox process matching: the force-kill covers the player and tray helpers.
+        check(SystemProbe.isRobloxProcessPath("/Applications/Roblox.app/Contents/MacOS/RobloxPlayer"), "Roblox player process matched")
+        check(SystemProbe.isRobloxProcessPath("/Applications/Roblox.app/Contents/MacOS/RobloxMenuBar.app/Contents/MacOS/RobloxMenuBar"), "Roblox menu bar helper matched")
+        check(SystemProbe.isRobloxProcessPath("/Users/x/Applications/RobloxPlayer.app/Contents/MacOS/RobloxCrashHandler"), "Roblox crash handler matched")
+        check(!SystemProbe.isRobloxProcessPath("/Applications/Wraith Spoofer.app/Contents/MacOS/WraithSpoofer"), "Wraith process not matched")
+        check(!SystemProbe.isRobloxProcessPath("/Applications/Roblox Studio.app/Contents/MacOS/RobloxStudio"), "Roblox Studio not matched")
+
         if failures.isEmpty {
             print("SELFTEST OK")
             return 0

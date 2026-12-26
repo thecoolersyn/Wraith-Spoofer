@@ -136,7 +136,7 @@ struct FlowOverlay: View {
 
                 HStack(spacing: 10) {
                     Button {
-                        Task { await model.launchSpoofedRoblox() }
+                        model.requestSpoofedLaunch()
                     } label: {
                         HStack(spacing: 7) {
                             if model.isLaunching {

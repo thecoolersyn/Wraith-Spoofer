@@ -329,7 +329,7 @@ struct SpoofTabView: View {
                 }
                 Spacer(minLength: 8)
                 Button {
-                    Task { await model.launchSpoofedRoblox() }
+                    model.requestSpoofedLaunch()
                 } label: {
                     HStack(spacing: 6) {
                         if model.isLaunching {

@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import IOKit
 import SystemConfiguration
@@ -175,6 +176,62 @@ enum SystemProbe {
             }
         }
         return nil
+    }
+
+    /// Matches every helper inside a Roblox install (player, menu bar, crash
+    /// handler, installer) so a launch can clear the whole app first.
+    static func isRobloxProcessPath(_ path: String) -> Bool {
+        let lower = path.lowercased()
+        if lower.contains("/roblox.app/contents/") || lower.contains("/robloxplayer.app/contents/") {
+            return true
+        }
+        let name = (path as NSString).lastPathComponent
+        let names = ["RobloxPlayer", "RobloxMenuBar", "RobloxCrashHandler", "RobloxPlayerInstaller"]
+        return names.contains(name) && lower.contains("/roblox")
+    }
+
+    /// PIDs of every running process that belongs to the Roblox app bundle.
+    static func robloxProcessPIDs() -> [pid_t] {
+        let estimate = proc_listallpids(nil, 0)
+        guard estimate > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(estimate) + 64)
+        let count = pids.withUnsafeMutableBufferPointer { buffer -> Int32 in
+            proc_listallpids(buffer.baseAddress, Int32(buffer.count * MemoryLayout<pid_t>.stride))
+        }
+        guard count > 0 else { return [] }
+        let myPid = getpid()
+        var result: [pid_t] = []
+        var pathBuffer = [CChar](repeating: 0, count: 4096)
+        for index in 0..<min(Int(count), pids.count) {
+            let pid = pids[index]
+            if pid <= 0 || pid == myPid { continue }
+            let length = pathBuffer.withUnsafeMutableBufferPointer { buffer in
+                proc_pidpath(pid, buffer.baseAddress, UInt32(buffer.count))
+            }
+            if length <= 0 { continue }
+            if isRobloxProcessPath(String(cString: pathBuffer)) {
+                result.append(pid)
+            }
+        }
+        return result
+    }
+
+    /// Force-kills (SIGKILL) every Roblox process so a new launch starts clean
+    /// with the injection environment instead of reusing a tray/background app.
+    @discardableResult
+    static func forceKillRobloxProcesses() -> Int {
+        var killed = 0
+        for pid in robloxProcessPIDs() where kill(pid, SIGKILL) == 0 {
+            killed += 1
+        }
+        for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
+            if let bundleID = app.bundleIdentifier,
+               bundleID.hasPrefix("com.roblox."),
+               !bundleID.lowercased().contains("studio") {
+                _ = app.forceTerminate()
+            }
+        }
+        return killed
     }
 
     static func runningRobloxApps() -> [NSRunningApplication] {

@@ -55,6 +55,9 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) {
             SettingsSheet(model: model, isPresented: $showSettings)
         }
+        .sheet(isPresented: $model.showLaunchAccountPicker) {
+            LaunchAccountSheet(model: model)
+        }
     }
 
     private var mainPane: some View {
