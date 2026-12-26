@@ -302,7 +302,7 @@ struct SettingsSheet: View {
                 if model.hasDetectedExtraDylib {
                     let detected = AppModel.detectedExtraDylibPath() ?? ""
                     HStack(spacing: 8) {
-                        Text("Opiumware native dylib detected in Roblox.app.")
+                        Text("Opiumware native dylib detected in Roblox.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer()

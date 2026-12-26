@@ -154,12 +154,23 @@ enum SystemProbe {
         if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.roblox.RobloxPlayer") {
             return url
         }
-        let candidates = [
-            "/Applications/Roblox.app",
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Roblox.app").path
+        let fm = FileManager.default
+        let directories = [
+            "/Applications",
+            fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
         ]
+        var candidates: [String] = []
+        for dir in directories {
+            candidates.append(dir + "/Roblox.app")
+            candidates.append(dir + "/RobloxPlayer.app")
+            if let entries = try? fm.contentsOfDirectory(atPath: dir) {
+                for name in entries where name.hasSuffix(".app") && name.lowercased().contains("roblox") {
+                    candidates.append(dir + "/" + name)
+                }
+            }
+        }
         for path in candidates {
-            if FileManager.default.isExecutableFile(atPath: path + "/Contents/MacOS/RobloxPlayer") {
+            if fm.isExecutableFile(atPath: path + "/Contents/MacOS/RobloxPlayer") {
                 return URL(fileURLWithPath: path)
             }
         }
@@ -171,7 +182,7 @@ enum SystemProbe {
             guard !app.isTerminated else { return false }
             if app.bundleIdentifier == "com.roblox.RobloxPlayer" { return true }
             if let path = app.executableURL?.path {
-                return path.hasSuffix("/Roblox.app/Contents/MacOS/RobloxPlayer")
+                return path.hasSuffix("/Contents/MacOS/RobloxPlayer")
             }
             return false
         }
@@ -233,15 +244,60 @@ enum SystemProbe {
         "com.apple.security.cs.disable-library-validation"
     ]
 
+    /// CodeDirectory flag bits (cs_blobs.h): forced/library-validation flags,
+    /// restricted processes and the hardened runtime (CS_RUNTIME) all make
+    /// dyld enforce the injection entitlements.
+    private static let csForcedLibraryValidation: UInt32 = 0x10
+    private static let csRestricted: UInt32 = 0x800
+    private static let csRequireLibraryValidation: UInt32 = 0x2000
+    private static let csRuntime: UInt32 = 0x10000
+
+    /// Parses the `flags=0x...` value from `codesign -d --verbose=4` output.
+    static func signatureFlags(from text: String) -> UInt32? {
+        for rawLine in text.components(separatedBy: .newlines) {
+            guard let range = rawLine.range(of: "flags=0x") else { continue }
+            let hex = rawLine[range.upperBound...].prefix(while: { $0.isHexDigit })
+            if !hex.isEmpty, let value = UInt32(hex, radix: 16) { return value }
+        }
+        return nil
+    }
+
+    static func signatureNeedsInjectionEntitlements(_ flags: UInt32) -> Bool {
+        (flags & (csForcedLibraryValidation | csRestricted | csRequireLibraryValidation | csRuntime)) != 0
+    }
+
+    static func robloxSignatureFlags(_ appURL: URL) -> UInt32? {
+        guard let result = runCommandResult("/usr/bin/codesign", ["-d", "--verbose=4", appURL.path]) else {
+            return nil
+        }
+        return signatureFlags(from: result.output + "\n" + result.error)
+    }
+
+    static func hasInjectionEntitlements(in text: String) -> Bool {
+        robloxInjectionEntitlements.allSatisfy { text.contains($0) }
+    }
+
     static func robloxEntitlementsText(_ appURL: URL) -> String {
-        guard let result = runCommandResult("/usr/bin/codesign", ["-d", "--entitlements", ":-", appURL.path]) else {
+        guard let result = runCommandResult("/usr/bin/codesign", ["-d", "--entitlements", "-", appURL.path]) else {
             return ""
         }
         return result.output + "\n" + result.error
     }
 
     static func robloxHasInjectionEntitlements(_ appURL: URL) -> Bool {
-        let text = robloxEntitlementsText(appURL)
-        return robloxInjectionEntitlements.allSatisfy { text.contains($0) }
+        hasInjectionEntitlements(in: robloxEntitlementsText(appURL))
+    }
+
+    /// Roblox's updater writes an ad-hoc signature without the hardened runtime,
+    /// which loads the dylib as-is: re-signing is only needed when the
+    /// signature actually enforces library validation or the hardened runtime
+    /// and the injection entitlements are missing. (Re-signing needs macOS App
+    /// Management permission, so avoid it whenever it is not required.)
+    static func robloxNeedsInjectionResign(_ appURL: URL) -> Bool {
+        if robloxHasInjectionEntitlements(appURL) { return false }
+        if let flags = robloxSignatureFlags(appURL), !signatureNeedsInjectionEntitlements(flags) {
+            return false
+        }
+        return true
     }
 }

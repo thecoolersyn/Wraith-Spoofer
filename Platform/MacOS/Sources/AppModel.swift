@@ -269,7 +269,8 @@ final class AppModel: ObservableObject {
     }
 
     static func detectedExtraDylibPath() -> String? {
-        let path = "/Applications/Roblox.app/Contents/Resources/libOpiumwareNative.dylib"
+        guard let appURL = SystemProbe.robloxAppURL() else { return nil }
+        let path = appURL.appendingPathComponent("Contents/Resources/libOpiumwareNative.dylib").path
         return FileManager.default.fileExists(atPath: path) ? path : nil
     }
 
@@ -700,7 +701,8 @@ final class AppModel: ObservableObject {
     /// signature Wraith applied. Re-sign Roblox in place when they are missing
     /// so the injected dylib (spoof values and account cookie) actually loads.
     private func prepareRobloxForInjection(appURL: URL) throws {
-        if SystemProbe.robloxHasInjectionEntitlements(appURL) { return }
+        if !SystemProbe.robloxNeedsInjectionResign(appURL) { return }
+        let appName = appURL.lastPathComponent
 
         let plist = """
         <?xml version="1.0" encoding="UTF-8"?>
@@ -737,8 +739,11 @@ final class AppModel: ObservableObject {
         }
         guard result?.status == 0, SystemProbe.robloxHasInjectionEntitlements(appURL) else {
             let detail = (result?.error ?? result?.output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            throw FlowError("Wraith needs to re-sign Roblox.app once so it can inject its dylib, but codesign failed" +
-                            (detail.isEmpty ? "." : ": \(detail)"))
+            let permissionHint = detail.localizedCaseInsensitiveContains("not permitted")
+                ? " macOS blocked the change — allow Wraith Spoofer in System Settings → Privacy & Security → App Management, then try again."
+                : ""
+            throw FlowError("Wraith needs to re-sign \(appName) once so it can inject its dylib, but codesign failed" +
+                            (detail.isEmpty ? "." : ": \(detail)") + permissionHint)
         }
     }
 
@@ -749,7 +754,7 @@ final class AppModel: ObservableObject {
     /// in as that saved account. No join link is used.
     private func launchRobloxHome(identity: MachineIdentity?, cookie: String?) async throws {
         guard let appURL = SystemProbe.robloxAppURL() else {
-            throw FlowError("Roblox isn't installed in /Applications. Install Roblox first.")
+            throw FlowError("Roblox isn't installed. Install Roblox Player first.")
         }
         let executable = appURL.appendingPathComponent("Contents/MacOS/RobloxPlayer")
         guard fm.isExecutableFile(atPath: executable.path) else {

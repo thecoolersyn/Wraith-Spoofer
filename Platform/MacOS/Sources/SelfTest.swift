@@ -261,6 +261,22 @@ enum SelfTest {
         let account = RobloxAccount(id: 1, username: "synth", displayName: "Synth User", cookie: "x", avatarFile: nil, addedAt: Date(), lastJoinedAt: nil)
         check(account.initials == "SU", "Account initials")
 
+        // Roblox signature requirements: plain ad-hoc signatures load the dylib
+        // without re-signing; hardened runtime or library validation needs it.
+        let adhocDump = "Executable=/Applications/Roblox.app/Contents/MacOS/RobloxPlayer\nCodeDirectory v=20400 size=229232 flags=0x2(adhoc) hashes=1+1"
+        check(SystemProbe.signatureFlags(from: adhocDump) == 0x2, "Parse ad-hoc signature flags")
+        check(!SystemProbe.signatureNeedsInjectionEntitlements(0x2), "Ad-hoc signature does not need entitlements")
+        let runtimeDump = "CodeDirectory v=20500 size=6259 flags=0x10002(adhoc,runtime) hashes=1+1"
+        check(SystemProbe.signatureFlags(from: runtimeDump) == 0x10002, "Parse hardened runtime flags")
+        check(SystemProbe.signatureNeedsInjectionEntitlements(0x10002), "Hardened runtime needs entitlements")
+        check(SystemProbe.signatureNeedsInjectionEntitlements(0x2002), "Library validation needs entitlements")
+        check(SystemProbe.signatureNeedsInjectionEntitlements(0x802), "Restricted signature needs entitlements")
+        check(SystemProbe.signatureNeedsInjectionEntitlements(0x12), "Forced library validation needs entitlements")
+        check(SystemProbe.signatureFlags(from: "no flags here") == nil, "Missing signature flags returns nil")
+        let entText = "[Key] com.apple.security.cs.allow-dyld-environment-variables\n[Key] com.apple.security.cs.disable-library-validation"
+        check(SystemProbe.hasInjectionEntitlements(in: entText), "Injection entitlements detected")
+        check(!SystemProbe.hasInjectionEntitlements(in: "[Key] com.apple.security.cs.allow-dyld-environment-variables"), "Missing entitlement detected")
+
         if failures.isEmpty {
             print("SELFTEST OK")
             return 0
