@@ -56,7 +56,8 @@ let snap = null;
 let presetsData = [];
 let flow = null;          // { kind, phase, progress, logs, error } | null
 let busy = false;
-let acknowledged = false;
+let warningOpen = false;
+let warningAck = false;
 let activeTab = 'spoof';
 let cust = null;          // customize dialog state
 let settingsState = { open: false, probeText: '', probing: false };
@@ -226,22 +227,10 @@ function renderSpoof() {
 function renderStateCard() {
   const host = $('#state-card');
   if (!snap.active) {
-    host.innerHTML = `<div class="warning-card">
-      <div class="warning-head"><span class="nav-ic">${svg('warning')}</span>Before you spoof</div>
-      <div class="warning-text">Windows will see the new values above. A hard restart reverts every change until you spoof again.</div>
-      <div class="check-row" id="ack-row">
-        <span class="check-box ${acknowledged ? 'checked' : ''}"><span class="nav-ic">${svg('check')}</span></span>
-        <span>I know that a hard restart will revert every changes</span>
-      </div>
-    </div>`;
-    const row = $('#ack-row');
-    row.addEventListener('click', () => {
-      if (busy) return;
-      acknowledged = !acknowledged;
-      renderStateCard();
-      renderStartButton();
-    });
+    host.hidden = true;
+    host.innerHTML = '';
   } else {
+    host.hidden = false;
     const applied = Number(snap.kernelApplied || 0);
     const smbios = (applied & 0x1f) !== 0;
     const disk = (applied & 0x20) !== 0;
@@ -295,11 +284,15 @@ function renderStartButton() {
       <span class="start-texts"><span class="start-title">Start Spoof</span><span class="start-sub">Spoof again with a new identity</span></span>
     </span>`;
   } else {
-    const enabled = acknowledged && !busy;
-    btn.disabled = !enabled;
-    const sub = busy ? 'Spoof in progress…' : (acknowledged ? 'Press and hold for 3 seconds' : 'Confirm the warning first');
-    btn.innerHTML = holdButtonHTML('start', 'wand', 'Start Spoof', sub, !enabled);
-    bindHold(btn, 'spoof', enabled);
+    btn.disabled = busy;
+    btn.onpointerdown = null;
+    btn.onpointerup = null;
+    btn.onpointercancel = null;
+    btn.onlostpointercapture = null;
+    btn.innerHTML = `<span class="start-content">
+      <span class="hold-ring" style="background:rgba(255,255,255,.2);border-radius:50%"><span class="nav-ic">${svg('wand')}</span></span>
+      <span class="start-texts"><span class="start-title">Start Spoof</span><span class="start-sub">${busy ? 'Spoof in progress…' : 'Review the warning, then hold to spoof'}</span></span>
+    </span>`;
   }
 }
 
@@ -308,7 +301,6 @@ function bindHold(btn, mode, enabled) {
   btn.onpointerdown = ev => {
     if (ev.button !== undefined && ev.button !== 0) return;
     if (busy || hold) return;
-    if (mode === 'spoof' && !acknowledged) return;
     ev.preventDefault();
     try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
     hold = { mode, btn, start: performance.now(), raf: 0, progress: 0, pointerId: ev.pointerId };
@@ -322,6 +314,7 @@ function bindHold(btn, mode, enabled) {
       cancelHold();
       renderStartButton();
       if (confirmOpen) renderConfirm();
+      if (warningOpen) renderWarning();
     }
   };
 }
@@ -344,11 +337,13 @@ function tickHold() {
     const mode = hold.mode;
     hold.done = true;
     hold = null;
-    if (mode === 'spoof') {
-      if (!busy) beginFlow('spoof');
-    } else if (mode === 'confirm') {
+    if (mode === 'confirm') {
       confirmOpen = false;
-      $('#overlay-confirm').classList.add('hidden');
+      renderConfirm();
+      if (!busy) beginFlow('spoof');
+    } else if (mode === 'warning') {
+      warningOpen = false;
+      renderWarning();
       if (!busy) beginFlow('spoof');
     }
     return;
@@ -367,13 +362,9 @@ function endHold(btn, ev, cancelled) {
   if (ev.pointerId !== undefined && hold.pointerId !== undefined && ev.pointerId !== hold.pointerId) return;
   if (hold.done) return;
   cancelHold();
-  if (cancelled) {
-    renderStartButton();
-    if (confirmOpen) renderConfirm();
-  } else {
-    renderStartButton();
-    if (confirmOpen) renderConfirm();
-  }
+  renderStartButton();
+  if (confirmOpen) renderConfirm();
+  if (warningOpen) renderWarning();
 }
 
 function renderConfirm() {
@@ -397,6 +388,38 @@ function renderConfirm() {
     cancelHold();
     confirmOpen = false;
     renderConfirm();
+  });
+}
+
+function renderWarning() {
+  const host = $('#overlay-warning');
+  if (!host) return;
+  if (!warningOpen) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    return;
+  }
+  host.classList.remove('hidden');
+  host.innerHTML = `<div class="modal confirm-modal warning-modal">
+    <div class="confirm-badge warning"><span class="nav-ic">${svg('warning')}</span></div>
+    <div class="confirm-title">Before you spoof</div>
+    <div class="confirm-text">Windows will see the new values above. A hard restart reverts every change until you spoof again.</div>
+    <div class="check-row warning-check" id="warning-ack-row">
+      <span class="check-box ${warningAck ? 'checked' : ''}"><span class="nav-ic">${svg('check')}</span></span>
+      <span>I know that a hard restart will revert every changes</span>
+    </div>
+    <button class="start-btn" id="warning-hold" ${warningAck && !busy ? '' : 'disabled'}>${holdButtonHTML('warning', 'wand', 'Spoof Now', warningAck ? 'Press and hold for 3 seconds' : 'Check the box above first', !warningAck)}</button>
+    <button class="cancel-link" id="warning-cancel">Cancel</button>
+  </div>`;
+  $('#warning-ack-row').addEventListener('click', () => {
+    warningAck = !warningAck;
+    renderWarning();
+  });
+  bindHold($('#warning-hold'), 'warning', warningAck && !busy);
+  $('#warning-cancel').addEventListener('click', () => {
+    cancelHold();
+    warningOpen = false;
+    renderWarning();
   });
 }
 
@@ -1014,7 +1037,7 @@ function renderSettings() {
       </div>
       ${probeHtml}
     </div>
-    <div class="settings-footer">Wraith Spoofer 1.2.5 · data folder: ${esc(snap.dataFolder || '')}</div>
+    <div class="settings-footer">Wraith Spoofer 1.2.7 · data folder: ${esc(snap.dataFolder || '')}</div>
   </div>`;
 
   $('#set-x').addEventListener('click', closeSettings);
@@ -1168,6 +1191,10 @@ function bindGlobals() {
     if (snap.active) {
       confirmOpen = true;
       renderConfirm();
+    } else {
+      warningOpen = true;
+      warningAck = false;
+      renderWarning();
     }
   });
   $('#btn-revert').addEventListener('click', () => {
@@ -1176,7 +1203,12 @@ function bindGlobals() {
   });
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
-    if (launchPickerOpen) closeLaunchPicker();
+    if (warningOpen) {
+      cancelHold();
+      warningOpen = false;
+      renderWarning();
+    }
+    else if (launchPickerOpen) closeLaunchPicker();
     else if (cookieState.open && !cookieState.busy) closeCookieDialog();
     else if (cust) closeCustomize();
     else if (settingsState.open) closeSettings();

@@ -6,8 +6,9 @@ The Windows side of Wraith Spoofer: a **real** HWID spoofer — a vulnerable-dri
 ([Platform/MacOS](../MacOS)):
 
 - **Spoof tab** — the spoofable values card, **Customize Value**, the
-  "I know that a hard restart will revert every changes" checkbox, the 3-second
-  **Start Spoof** hold button, the flow overlay with one log line per value,
+  **Start Spoof** button (opens the "Before you spoof" warning with the
+  "I know that a hard restart will revert every changes" checkbox and a
+  3-second **Spoof Now** hold button), the flow overlay with one log line per value,
   the **Spoof successful / Launch Roblox now?** panel, **Already Spoofed** +
   re-spoof confirmation, **Revert**, and **Clean Roblox traces**. Every launch
   force-closes any running Roblox process first, and **Launch Roblox** from the
@@ -76,7 +77,7 @@ Platform/Windows/
 │   ├── capi.h / capi.cpp         C ABI for the Tauri UI: JSON snapshot, flows, accounts, probe
 │   └── flow.*                    the spoof / revert flows, boot check, verification
 ├── Ui/                           WraithSpoofer.exe — Tauri 2 (Rust) + WebView2 UI
-│   ├── Cargo.toml / Cargo.lock   tauri 2 + serde_json app crate (version 1.2.5)
+│   ├── Cargo.toml / Cargo.lock   tauri 2 + serde_json app crate (version 1.2.7)
 │   ├── build.rs                  links libwraithcore.a, embeds icon/manifest/version via tauri-build
 │   ├── tauri.conf.json           window 900x660, identifier, asset dir web/
 │   ├── capabilities/default.json window permissions
@@ -288,7 +289,7 @@ Outputs in `build\bin\`:
 | File | What it is |
 |---|---|
 | `WraithPayload.sys` | manual-map kernel payload (unsigned, no CRT, relocatable; mapped by the loader) |
-| `WraithSpoofer.exe` | Tauri 2 (Rust) + WebView2 GUI app — icon, version 1.2.5 and the `requireAdministrator` manifest embedded by `tauri-build`; crisp DirectWrite text and inline SVG icons |
+| `WraithSpoofer.exe` | Tauri 2 (Rust) + WebView2 GUI app — icon, version 1.2.7 and the `requireAdministrator` manifest embedded by `tauri-build`; crisp DirectWrite text and inline SVG icons |
 | `wraithctl.exe` | command-line front end / test driver |
 | `drivers\iQVW64.SYS` | BYOVD loader driver (copied from `Resources\drivers`) |
 | `drivers\HyperionSpoofer-Driver.sys` | Real 3.4.4 fallback driver (copied from `Resources\drivers`) |
@@ -540,7 +541,7 @@ serials are only restored by a restart.
 - `./build.sh` — all six payload sources compile to x64 COFF objects with
   `-Wall -Wextra`; all Core/Ctl sources compile; `wraithctl.exe` (console) and
   the Tauri UI `WraithSpoofer.exe` (GUI subsystem, PE32+ x86-64) link with the
-  C++ core; the manifest (`requireAdministrator`), icon and version 1.2.5 are
+  C++ core; the manifest (`requireAdministrator`), icon and version 1.2.7 are
   embedded; `WebView2Loader.dll` and the signed drivers are copied next to it.
 - The Tauri frontend was exercised in a desktop browser harness with mocked
   IPC at the 900x660 window size (spoof/customize/accounts/settings dialogs,

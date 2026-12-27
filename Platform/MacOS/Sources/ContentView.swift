@@ -41,6 +41,9 @@ struct ContentView: View {
                 mainPane
             }
 
+            if model.showSpoofWarning {
+                SpoofWarningOverlay(model: model)
+            }
             if model.showReSpoofConfirm {
                 ReSpoofConfirmOverlay(model: model)
             }

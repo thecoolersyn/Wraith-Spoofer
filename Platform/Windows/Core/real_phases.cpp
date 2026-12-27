@@ -62,7 +62,7 @@ std::wstring currentUserSidString()
     return result;
 }
 
-bool runCommand(const wchar_t *cmdLine, DWORD *exitCode)
+bool runCommand(const wchar_t *cmdLine, DWORD *exitCode, DWORD timeoutMs = 30000)
 {
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -76,7 +76,12 @@ bool runCommand(const wchar_t *cmdLine, DWORD *exitCode)
                         &pi)) {
         return false;
     }
-    WaitForSingleObject(pi.hProcess, 30000);
+    const bool finished = WaitForSingleObject(pi.hProcess, timeoutMs) == WAIT_OBJECT_0;
+    if (!finished) {
+        /* A stuck net.exe/ipconfig.exe must never hang the spoof flow. */
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 2000);
+    }
     if (exitCode) {
         DWORD code = 0;
         GetExitCodeProcess(pi.hProcess, &code);
@@ -84,7 +89,7 @@ bool runCommand(const wchar_t *cmdLine, DWORD *exitCode)
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return true;
+    return finished;
 }
 
 void randomizeEdid(size_t length, std::string *out)
@@ -275,11 +280,22 @@ bool wmiOverwriteProperty(const wchar_t *namespaceName, const wchar_t *wqlQuery,
             SysFreeString(wql);
             if (SUCCEEDED(hr) && enumerator) {
                 bool any = false;
+                /* Bounded waits: a stalled WMI provider must not freeze the
+                   "Rewriting WMI serials" step forever. */
+                const ULONGLONG deadline = GetTickCount64() + 3000;
                 for (;;) {
+                    if (GetTickCount64() >= deadline) break;
                     IWbemClassObject *object = nullptr;
                     ULONG returned = 0;
-                    hr = enumerator->Next(WBEM_INFINITE, 1, &object, &returned);
-                    if (FAILED(hr) || returned == 0 || !object) break;
+                    hr = enumerator->Next(1000, 1, &object, &returned);
+                    if (hr == WBEM_S_TIMEDOUT) {
+                        if (object) object->Release();
+                        break;
+                    }
+                    if (FAILED(hr) || returned == 0 || !object) {
+                        if (object) object->Release();
+                        break;
+                    }
                     VARIANT value;
                     VariantInit(&value);
                     value.vt = VT_BSTR;
@@ -328,10 +344,12 @@ bool spoofBatteryWmi(const std::string &serial, const std::string &company, cons
 
 bool restartWmiService()
 {
+    /* Bound each service command so a stuck winmgmt cannot hang the flow;
+       always attempt the start even if the stop timed out. */
     DWORD code = 1;
-    if (!runCommand(L"net.exe stop winmgmt /y", &code)) return false;
+    (void)runCommand(L"net.exe stop winmgmt /y", &code, 10000);
     DWORD startCode = 1;
-    bool ok = runCommand(L"net.exe start winmgmt", &startCode) && startCode == 0;
+    bool ok = runCommand(L"net.exe start winmgmt", &startCode, 10000) && startCode == 0;
     return ok;
 }
 

@@ -256,6 +256,71 @@ private struct FlowLogRow: View {
     }
 }
 
+struct SpoofWarningOverlay: View {
+    @ObservedObject var model: AppModel
+    @State private var acknowledged = false
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.46).ignoresSafeArea()
+            FrostedPanel(width: 410, padding: 22) {
+                VStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(Color.warningAmber.opacity(0.16)).frame(width: 58, height: 58)
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(Color.warningAmber)
+                    }
+                    VStack(spacing: 5) {
+                        Text("Before you spoof")
+                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                        Text("Roblox will see the new values. A hard restart reverts every change until you spoof again.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    CheckboxToggle(
+                        isOn: acknowledged,
+                        title: "I know that a hard restart will revert every changes"
+                    ) {
+                        acknowledged.toggle()
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.warningAmber.opacity(0.085))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.warningAmber.opacity(0.32), lineWidth: 1)
+                    )
+                    HoldButton(
+                        title: "Spoof Now",
+                        subtitle: acknowledged ? "Press and hold for 3 seconds" : "Check the box above first",
+                        systemImage: "wand.and.stars",
+                        enabled: acknowledged,
+                        duration: 3
+                    ) {
+                        model.showSpoofWarning = false
+                        Task { await model.startSpoofFlow() }
+                    }
+                    Button("Cancel") {
+                        model.showSpoofWarning = false
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                }
+            }
+        }
+        .transition(.opacity)
+        .zIndex(40)
+    }
+}
+
 struct ReSpoofConfirmOverlay: View {
     @ObservedObject var model: AppModel
 

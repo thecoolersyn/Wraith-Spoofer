@@ -24,6 +24,7 @@ final class AppModel: ObservableObject {
     @Published var isLaunching = false
     @Published var joiningAccountID: Int64?
     @Published var showReSpoofConfirm = false
+    @Published var showSpoofWarning = false
     @Published var showLaunchAccountPicker = false
 
     private let fm = FileManager.default
@@ -327,6 +328,7 @@ final class AppModel: ObservableObject {
 
     func startSpoofFlow() async {
         guard flow == nil, !isBusy, !isLaunching else { return }
+        showSpoofWarning = false
         isBusy = true
         banner = nil
         defer { isBusy = false }

@@ -454,3 +454,10 @@ button:disabled { cursor: default; }
 .launch-actions { display: flex; align-items: center; gap: 8px; }
 .launch-actions .spacer { flex: 1; }
 .launch-actions .btn { height: 32px; }
+
+/* Before-you-spoof warning dialog */
+.confirm-badge.warning { background: rgba(255, 199, 92, 0.16); color: var(--warning); }
+.warning-check {
+  width: 100%; text-align: left; margin-top: 14px; padding: 9px 10px; border-radius: 12px;
+  background: rgba(255, 199, 92, 0.085); border: 1px solid rgba(255, 199, 92, 0.32);
+}

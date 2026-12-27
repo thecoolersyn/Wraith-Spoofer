@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SpoofTabView: View {
     @ObservedObject var model: AppModel
-    @State private var acknowledged = false
     @State private var showCustomize = false
 
     var body: some View {
@@ -12,17 +11,12 @@ struct SpoofTabView: View {
                 valuesCard
                 if model.hasActiveSpoof {
                     activeCard
-                } else {
-                    warningCard
                 }
                 optionsCard
                 actionsRow
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 1)
-        }
-        .onChange(of: model.hasActiveSpoof) { _, active in
-            if !active { acknowledged = false }
         }
         .sheet(isPresented: $showCustomize) {
             CustomizeValueSheet(model: model)
@@ -271,43 +265,6 @@ struct SpoofTabView: View {
         .glassCard(padding: 12)
     }
 
-    // MARK: - Warning (not spoofed)
-
-    private var warningCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.warningAmber)
-                    .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Before you spoof")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Roblox will see the new values above. A hard restart reverts every change until you spoof again.")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            CheckboxToggle(
-                isOn: acknowledged,
-                title: "I know that a hard restart will revert every changes"
-            ) {
-                acknowledged.toggle()
-            }
-        }
-        .padding(9)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.warningAmber.opacity(0.085)))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.warningAmber.opacity(0.32), lineWidth: 1)
-        )
-    }
-
     // MARK: - Active spoof
 
     private var activeCard: some View {
@@ -461,15 +418,12 @@ struct SpoofTabView: View {
                     model.showReSpoofConfirm = true
                 }
             } else {
-                HoldButton(
+                AccentActionButton(
                     title: "Start Spoof",
-                    subtitle: acknowledged ? "Press and hold for 3 seconds" : "Confirm the warning above first",
-                    systemImage: "wand.and.stars",
-                    enabled: acknowledged,
-                    duration: 3
+                    subtitle: "Spoof with a new identity",
+                    systemImage: "wand.and.stars"
                 ) {
-                    acknowledged = false
-                    Task { await model.startSpoofFlow() }
+                    model.showSpoofWarning = true
                 }
             }
 

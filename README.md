@@ -12,7 +12,7 @@
 
 ## What it does
 
-- **Spoof** — hold **Start Spoof** for 3 seconds to force-close Roblox and apply a new identity. Launch Roblox right from the success panel — it asks which saved account to open as (or launch without one) — or press **Revert** to put everything back.
+- **Spoof** — click **Start Spoof**, confirm the warning, then hold **Spoof Now** for 3 seconds to force-close Roblox and apply a new identity. Launch Roblox right from the success panel — it asks which saved account to open as (or launch without one) — or press **Revert** to put everything back.
 - **Clean Roblox traces** — optional switch that backs up and clears Roblox's local data so Roblox doesn't recognise the old profile. It's restored when you Revert.
 - **Hard restart** — a spoof ends after a restart; the app restores your real values (and any saved Roblox data) the next time you open it.
 - **Accounts** — add accounts with **Import Cookie** or **Browser Login**. **Join** opens Roblox's home screen already signed in, with the active spoof when one is on. No game link needed.
